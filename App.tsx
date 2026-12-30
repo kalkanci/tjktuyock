@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { runAutonomousAgent, formatGeminiError, getCachedBulletin, getDemoBulletin } from './services/geminiService';
+import { runAutonomousAgent, formatGeminiError, getCachedBulletin } from './services/geminiService';
 import { AgentLog, Race, FilterType, AppErrorInfo } from './types';
 import { TerminalLog } from './components/TerminalLog';
 import { RaceGroup } from './components/RaceGroup';
 import { CouponCard } from './components/CouponCard';
 import { FilterBar } from './components/FilterBar';
-import { RefreshCw, AlertTriangle, Sparkles, Sun, Moon, Play, ChevronDown, ChevronUp, Database, Zap, Trophy, Layers, Terminal } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Sparkles, Sun, Moon, ChevronDown, ChevronUp, Database, Zap, Trophy, Layers, Terminal } from 'lucide-react';
 
 const App: React.FC = () => {
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -24,20 +24,10 @@ const App: React.FC = () => {
   const [errorInfo, setErrorInfo] = useState<AppErrorInfo | null>(null);
   const [showRawError, setShowRawError] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
-  const [dataSourceMode, setDataSourceMode] = useState<'LIVE' | 'CACHE' | 'DEMO' | null>(null);
+  const [dataSourceMode, setDataSourceMode] = useState<'LIVE' | 'CACHE' | null>(null);
   const [cachedTime, setCachedTime] = useState<string | null>(null);
   const [selectedCity, setSelectedCity] = useState<string>('TÜMÜ');
   const [selectedType, setSelectedType] = useState<FilterType>('TÜMÜ');
-
-  useEffect(() => {
-    const cached = getCachedBulletin();
-    if (cached && cached.races.length > 0) {
-      setRaces(cached.races);
-      setCachedTime(cached.savedAt);
-      setDataSourceMode('CACHE');
-      setSelectedCity(cached.races[0].city);
-    }
-  }, []);
 
   const handleStartAgent = async () => {
     if (isRunning) return;
@@ -60,14 +50,16 @@ const App: React.FC = () => {
     }
   };
 
-  const handleLoadDemo = () => {
-    setErrorInfo(null);
-    setRaces(getDemoBulletin());
-    setDataSourceMode('DEMO');
-    setSelectedCity('TÜMÜ');
-    setSelectedType('TÜMÜ');
-    setLogs([{ id: Date.now(), timestamp: new Date().toLocaleTimeString('tr-TR'), message: 'Örnek Bülten (Demo) yüklendi. Tüm filtreler ve kupon hesaplayıcı aktif.', type: 'success' }]);
-  };
+  useEffect(() => {
+    const cached = getCachedBulletin();
+    if (cached && cached.races.length > 0) {
+      setRaces(cached.races);
+      setCachedTime(cached.savedAt);
+      setDataSourceMode('CACHE');
+      setSelectedCity(cached.races[0].city);
+    }
+    handleStartAgent();
+  }, []);
 
   const availableCities = useMemo(() => Array.from(new Set(races.map((r) => r.city))).sort((a, b) => a.localeCompare(b, 'tr')), [races]);
 
@@ -119,9 +111,15 @@ const App: React.FC = () => {
   }, [races, couponCity]);
 
   const stats = useMemo(() => {
+    const finished = races.filter((r) => r.status === 'FINISHED');
+    const hits = finished.filter((r) => r.success_rate === 'HIT').length;
     const bankoCount = races.reduce((sum, r) => sum + r.runners.filter((run) => run.is_banko).length, 0);
-    const finishedCount = races.filter((r) => r.status === 'FINISHED').length;
-    return { bankoCount, finishedCount, upcomingCount: races.length - finishedCount };
+    return {
+      bankoCount,
+      finishedCount: finished.length,
+      hitRate: finished.length > 0 ? Math.round((hits / finished.length) * 100) : null,
+      upcomingCount: races.length - finished.length,
+    };
   }, [races]);
 
   return (
@@ -140,7 +138,7 @@ const App: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-black text-lg sm:text-xl tracking-tight leading-none">TJK <span className="text-emerald-600 dark:text-emerald-400">AI</span></h1>
-                {dataSourceMode === 'DEMO' && <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold uppercase tracking-wider">Örnek Demo</span>}
+                {dataSourceMode === 'LIVE' && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />Canlı TJK</span>}
                 {dataSourceMode === 'CACHE' && cachedTime && <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold"><Database size={10} />Önbellek · {cachedTime}</span>}
               </div>
               <p className="text-[11px] text-emerald-950/60 dark:text-[#8CA89A] font-medium mt-0.5">{new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
@@ -156,7 +154,7 @@ const App: React.FC = () => {
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
             <button type="button" onClick={handleStartAgent} disabled={isRunning} aria-label="Bülteni Yenile" className="m3-pill-press h-10 px-4 rounded-full bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] font-extrabold text-xs inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(16,185,129,0.35)] disabled:opacity-50 disabled:cursor-not-allowed">
-              <RefreshCw size={15} className={isRunning ? 'animate-spin' : ''} /><span className="hidden sm:inline">{isRunning ? 'Taranıyor...' : 'Yenile'}</span>
+              <RefreshCw size={15} className={isRunning ? 'animate-spin' : ''} /><span className="hidden sm:inline">{isRunning ? 'Taranıyor...' : 'Canlı Yenile'}</span>
             </button>
           </div>
         </div>
@@ -172,8 +170,8 @@ const App: React.FC = () => {
                   <Sparkles size={32} />
                 </div>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight animate-m3-pop">Yapay Zekâ Bülteni Tarıyor...</h2>
-              <p className="text-sm text-emerald-950/65 dark:text-[#96B0A2] mt-2.5 leading-relaxed">Koşu saatleri senkronize ediliyor, kesin sonuçlar doğrulanıyor ve sistem kuponu hazırlanıyor.</p>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight animate-m3-pop">Canlı TJK Bülteni Çekiliyor...</h2>
+              <p className="text-sm text-emerald-950/65 dark:text-[#96B0A2] mt-2.5 leading-relaxed">Resmi TJK programı ve kesin sonuçlar ücretsiz olarak senkronize ediliyor.</p>
             </div>
             <div className="w-full max-w-2xl animate-m3-enter"><TerminalLog logs={logs} /></div>
           </div>
@@ -192,9 +190,8 @@ const App: React.FC = () => {
                   {errorInfo.hint && <p className="text-xs text-emerald-950/60 dark:text-[#A99697] mt-2 leading-relaxed">{errorInfo.hint}</p>}
                 </div>
               </div>
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button type="button" onClick={handleStartAgent} className="m3-pill-press flex-1 min-w-[160px] py-3.5 px-5 rounded-full bg-red-600 dark:bg-red-400 text-white dark:text-[#410002] font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-red-500/20"><RefreshCw size={16} />Tekrar Dene</button>
-                <button type="button" onClick={handleLoadDemo} className="m3-pill-press flex-1 min-w-[180px] py-3.5 px-5 rounded-full bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25"><Play size={16} />Örnek Bülten (Demo)</button>
+              <div className="mt-6">
+                <button type="button" onClick={handleStartAgent} className="m3-pill-press w-full py-3.5 px-5 rounded-full bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25"><RefreshCw size={16} />Canlı Veriyi Tekrar Çek</button>
               </div>
               {errorInfo.raw && (
                 <div className="mt-4 pt-3 border-t border-red-500/15">
@@ -207,20 +204,6 @@ const App: React.FC = () => {
             </div>
           </div>
         )}
-        {!isRunning && races.length === 0 && !errorInfo && (
-          <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 sm:pt-20 pb-10">
-            <div className="rounded-[40px] bg-white/85 dark:bg-[#131F1A]/90 backdrop-blur-2xl border border-emerald-950/10 dark:border-emerald-200/12 p-8 sm:p-14 text-center shadow-[0_28px_80px_rgba(0,0,0,0.12)] dark:shadow-[0_32px_90px_rgba(0,0,0,0.55)] animate-m3-enter relative overflow-hidden">
-              <div className="w-24 h-24 mx-auto mb-7 rounded-[30px] bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-300 text-[#003824] flex items-center justify-center shadow-[0_18px_50px_rgba(16,185,129,0.45)] animate-m3-float"><Sparkles size={42} /></div>
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold tracking-wider uppercase mb-5">Material 3 · Canlı Yarış Analiz Motoru</div>
-              <h2 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.1] max-w-2xl mx-auto">Günlük TJK Bülteni, <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-300 dark:to-teal-200">Akıllı Kupon &amp; Sonuçlar</span></h2>
-              <p className="text-sm sm:text-base text-emerald-950/65 dark:text-[#9AB5A7] mt-5 max-w-xl mx-auto leading-relaxed">Yapay zekâ, koşu saatlerine göre kesinleşen sonuçları doğrular; kalan koşular için banko, sürpriz ve dinamik sistem kuponu üretir.</p>
-              <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-lg mx-auto">
-                <button type="button" onClick={handleStartAgent} className="m3-shimmer-btn m3-pill-press w-full sm:flex-1 py-4 px-7 rounded-full bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] font-black text-base inline-flex items-center justify-center gap-2.5 shadow-[0_14px_38px_rgba(16,185,129,0.45)]"><Zap size={20} className="fill-current" />Taramayı Başlat</button>
-                <button type="button" onClick={handleLoadDemo} className="m3-pill-press w-full sm:w-auto py-4 px-6 rounded-full bg-emerald-950/5 dark:bg-[#1E2E27] border border-emerald-950/15 dark:border-emerald-200/15 text-emerald-950 dark:text-[#DCF0E5] font-extrabold text-sm inline-flex items-center justify-center gap-2"><Play size={16} />Örnek Bülten</button>
-              </div>
-            </div>
-          </section>
-        )}
         {!isRunning && races.length > 0 && (
           <>
             <FilterBar cities={availableCities} selectedCity={selectedCity} onCitySelect={setSelectedCity} selectedType={selectedType} onTypeSelect={setSelectedType} counts={filterCounts} />
@@ -228,7 +211,7 @@ const App: React.FC = () => {
               <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-6">
                 <div className="m3-card-lift animate-m3-pop rounded-[24px] bg-white/85 dark:bg-[#15221D] border border-emerald-950/10 dark:border-emerald-200/10 p-4 flex items-center gap-3">
                   <div className="w-10 h-10 rounded-[14px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0"><Layers size={18} /></div>
-                  <div><div className="text-lg sm:text-xl font-black font-mono leading-none">{races.length}</div><div className="text-[11px] text-emerald-950/60 dark:text-[#8CA89A] font-semibold mt-1">Toplam Koşu</div></div>
+                  <div><div className="text-lg sm:text-xl font-black font-mono leading-none">{races.length}</div><div className="text-[11px] text-emerald-950/60 dark:text-[#8CA89A] font-semibold mt-1">Canlı Koşu</div></div>
                 </div>
                 <div style={{ animationDelay: '70ms' }} className="m3-card-lift animate-m3-pop rounded-[24px] bg-white/85 dark:bg-[#15221D] border border-emerald-950/10 dark:border-emerald-200/10 p-4 flex items-center gap-3">
                   <div className="w-10 h-10 rounded-[14px] bg-teal-500/15 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0"><Zap size={18} /></div>
@@ -236,12 +219,15 @@ const App: React.FC = () => {
                 </div>
                 <div style={{ animationDelay: '140ms' }} className="m3-card-lift animate-m3-pop rounded-[24px] bg-white/85 dark:bg-[#15221D] border border-emerald-950/10 dark:border-emerald-200/10 p-4 flex items-center gap-3">
                   <div className="w-10 h-10 rounded-[14px] bg-amber-400/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0"><Trophy size={18} /></div>
-                  <div><div className="text-lg sm:text-xl font-black font-mono leading-none">{stats.upcomingCount}</div><div className="text-[11px] text-emerald-950/60 dark:text-[#8CA89A] font-semibold mt-1">Kalan Koşu</div></div>
+                  <div>
+                    <div className="text-lg sm:text-xl font-black font-mono leading-none">{stats.hitRate !== null ? `%${stats.hitRate}` : stats.upcomingCount}</div>
+                    <div className="text-[11px] text-emerald-950/60 dark:text-[#8CA89A] font-semibold mt-1">{stats.hitRate !== null ? `İsabet (${stats.finishedCount} Biten)` : 'Kalan Koşu'}</div>
+                  </div>
                 </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 xl:col-span-8 space-y-5 order-2 lg:order-1">
-                  <div className="flex items-center justify-between px-1"><h3 className="text-xs font-extrabold text-emerald-900/60 dark:text-[#8CA89A] uppercase tracking-widest">Bülten Detayı ({filteredRaces.length} koşu)</h3></div>
+                  <div className="flex items-center justify-between px-1"><h3 className="text-xs font-extrabold text-emerald-900/60 dark:text-[#8CA89A] uppercase tracking-widest">Canlı Bülten &amp; Sonuçlar ({filteredRaces.length} koşu)</h3></div>
                   {filteredRaces.length === 0 ? (
                     <div className="rounded-[28px] bg-white/80 dark:bg-[#14201B] border border-emerald-950/10 dark:border-emerald-200/10 p-10 text-center animate-m3-pop">
                       <p className="text-sm font-bold text-emerald-950 dark:text-[#E2EFE8]">Seçili filtreye uygun koşu bulunamadı.</p>
