@@ -1,9 +1,8 @@
-
 export type RaceStatus = 'PENDING' | 'RUNNING' | 'FINISHED';
 
 export interface BetSuggestion {
   type: 'GANYAN' | 'İKİLİ' | 'SIRALI İKİLİ' | 'ÇİFTE' | 'PLASE' | 'ÜÇLÜ BAHİS';
-  combination: string; // Örn: "1/2", "5 Tek"
+  combination: string;
   confidence: number;
 }
 
@@ -19,19 +18,13 @@ export interface Runner {
 export interface Race {
   city: string;
   race_no: number;
-  time: string; // "14:30"
+  time: string;
   status: RaceStatus;
   runners: Runner[];
-  
-  // Sonuç Verileri
-  actual_winner_no?: number; // Eğer bittiyse kazanan at no
-  result_summary?: string; // "1 numaralı at kazandı, favori geldi."
-  success_rate?: 'HIT' | 'MISS' | 'CLOSE'; // Tahmin tuttu mu?
-  
-  // Bahis Önerileri
+  actual_winner_no?: number;
+  result_summary?: string;
+  success_rate?: 'HIT' | 'MISS' | 'CLOSE';
   bets: BetSuggestion[];
-  
-  // Grounding
   sources?: string[];
 }
 
@@ -53,3 +46,11 @@ export interface AgentLog {
 }
 
 export type FilterType = 'TÜMÜ' | 'BANKO' | 'SÜRPRİZ';
+
+export interface AppErrorInfo {
+  title: string;
+  message: string;
+  hint?: string;
+  raw?: string;
+  isQuota?: boolean;
+}
