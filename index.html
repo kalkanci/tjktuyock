@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0B1310" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="TJK AI" />
     <meta name="description" content="TJK AI — Yapay zeka destekli günlük at yarışı bülteni, canlı sonuç analizi ve dinamik sistem kuponu." />
     <title>TJK AI — Canlı Tahmin, Sonuç &amp; Tutma Oranları</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -170,5 +176,12 @@
   <body class="bg-[#F6F5EE] text-[#111A16] dark:bg-[#0F1412] dark:text-[#F0F7F3] transition-colors duration-300">
     <div id="root"></div>
     <script type="module" src="./index.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>
