@@ -326,10 +326,15 @@ export default async function handler(req, res) {
         const top1 = runners[0];
         const top2 = runners[1];
         const top3 = runners[2];
+        const top4 = runners[3];
         const bets = [];
         if (top1) bets.push({ type: 'GANYAN', combination: `${top1.horse_no}${top1.is_banko ? ' Tek' : ''}`, confidence: top1.confidence });
         if (top1 && top2) bets.push({ type: 'İKİLİ', combination: `${top1.horse_no}/${top2.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence) / 2) });
         if (top1 && top2 && top3) bets.push({ type: 'ÜÇLÜ BAHİS', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence + top3.confidence) / 3) });
+        if (top1 && top2) bets.push({ type: 'PLASE', combination: `${top1.horse_no} / ${top2.horse_no}`, confidence: Math.min(95, Math.round((top1.confidence + top2.confidence) / 2) + 4) });
+        if (top1 && top2) bets.push({ type: 'SIRALI İKİLİ', combination: `${top1.horse_no} → ${top2.horse_no}`, confidence: Math.max(45, Math.round((top1.confidence + top2.confidence) / 2) - 5) });
+        if (top1 && top2 && top3) bets.push({ type: 'PLASE İKİLİ', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}`, confidence: Math.min(94, Math.round((top1.confidence + top2.confidence + top3.confidence) / 3) + 5) });
+        if (top1 && top2 && top3 && top4) bets.push({ type: 'TABELA BAHİS', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}/${top4.horse_no}`, confidence: Math.max(45, Math.round((top1.confidence + top2.confidence + top3.confidence + top4.confidence) / 4)) });
 
         let success_rate;
         if (isFinished) {
@@ -351,6 +356,21 @@ export default async function handler(req, res) {
           sources: [`${base}/program/${dateParam}/full/${key}.json`],
         });
       });
+    }
+    for (let i = 0; i < allRaces.length - 1; i++) {
+      const currRace = allRaces[i];
+      const nextRace = allRaces[i + 1];
+      if (nextRace.city === currRace.city && nextRace.race_no === currRace.race_no + 1) {
+        const currTop = currRace.runners[0];
+        const nextTop = nextRace.runners[0];
+        if (currTop && nextTop) {
+          currRace.bets.push({
+            type: 'ÇİFTE',
+            combination: `${currTop.horse_no} / ${nextTop.horse_no} (${currRace.race_no}-${nextRace.race_no}. Koşu)`,
+            confidence: Math.round((currTop.confidence + nextTop.confidence) / 2),
+          });
+        }
+      }
     }
 
     const finished = allRaces.filter((r) => r.status === 'FINISHED');
