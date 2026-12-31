@@ -92,7 +92,7 @@ export const simplifyReason = (raw: string): string => {
 
 export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
   const [copiedBet, setCopiedBet] = useState<string | null>(null);
-  const [showAllRunners, setShowAllRunners] = useState<boolean>(false);
+  const [showAllRunners, setShowAllRunners] = useState<boolean>(false); const [showAllBets, setShowAllBets] = useState<boolean>(false);
 
   const isFinished = race.status === 'FINISHED';
   const isRunning = race.status === 'RUNNING';
@@ -105,9 +105,9 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
       : undefined;
 
   const visibleRunners =
-    showAllRunners || race.runners.length <= 3
+    showAllRunners || race.runners.length <= 2
       ? race.runners
-      : race.runners.slice(0, 3);
+      : race.runners.slice(0, 2); const coreBets = (race.bets || []).filter((b) => b.type === 'GANYAN' || b.type === 'İKİLİ'); const defaultBets = coreBets.length > 0 ? coreBets : (race.bets || []).slice(0, 2); const remainingBetsCount = Math.max(0, (race.bets?.length || 0) - defaultBets.length); const visibleBets = showAllBets ? race.bets || [] : defaultBets;
 
   const handleCopyBet = async (label: string) => {
     try {
@@ -314,7 +314,7 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
         })}
       </div>
 
-      {race.runners.length > 3 && (
+      {race.runners.length > 2 && (
         <div className="px-4 py-3 bg-[#F4F8F5] dark:bg-[#131C18] border-t-2 border-[#E2ECE6] dark:border-[#24342D]">
           <button
             type="button"
@@ -329,7 +329,7 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
             ) : (
               <>
                 <ChevronDown size={18} />
-                <span>Diğer {race.runners.length - 3} Atı Göster</span>
+                <span>Diğer {race.runners.length - 2} Atı Göster</span>
               </>
             )}
           </button>
@@ -342,7 +342,7 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
             Önerilen Bahisler (Kopyalamak İçin Dokunun)
           </h5>
           <div className="flex flex-wrap gap-2">
-            {race.bets.map((bet, i) => {
+            {visibleBets.map((bet, i) => {
               const label = `${bet.type}: ${bet.combination}`;
               const isCopied = copiedBet === label;
               return (
@@ -373,6 +373,11 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
               );
             })}
           </div>
+          {remainingBetsCount > 0 && (
+            <button type="button" onClick={() => setShowAllBets((v) => !v)} className="m3-pill-press mt-3 w-full min-h-[46px] rounded-full bg-[#E3EFE8] dark:bg-[#22322B] text-[#0D2E20] dark:text-[#E5F4EC] text-sm font-extrabold flex items-center justify-center gap-2">
+              {showAllBets ? (<><ChevronUp size={18} /><span>Diğer Bahisleri Gizle</span></>) : (<><ChevronDown size={18} /><span>Diğer Bahis Seçeneklerini Göster (+{remainingBetsCount})</span></>) }
+            </button>
+          )}
         </div>
       )}
     </article>
