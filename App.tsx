@@ -7,7 +7,7 @@ import {
 import { AgentLog, Race, Runner, AppErrorInfo } from './types';
 import { TerminalLog } from './components/TerminalLog';
 import { RaceGroup, getStrengthMeta, simplifyReason } from './components/RaceGroup';
-import { CouponCard } from './components/CouponCard';
+import { CouponCard, CouponOption, CouponTypeId } from './components/CouponCard';
 import { FilterBar } from './components/FilterBar';
 import {
   RefreshCw,
@@ -95,6 +95,7 @@ const App: React.FC = () => {
   }, [largeText]);
 
   const [activeTab, setActiveTab] = useState<MobileTab>('TAHMIN');
+  const [selectedCouponType, setSelectedCouponType] = useState<CouponTypeId>('ALTILI');
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<AgentLog[]>([]);
   const [races, setRaces] = useState<Race[]>([]);
@@ -245,33 +246,116 @@ const App: React.FC = () => {
     return availableCities[0] || '';
   }, [selectedCity, availableCities]);
 
-  const generatedCoupon = useMemo(() => {
-    if (!couponCity) return null;
-    const targetRaces = races
+  const couponOptions = useMemo<CouponOption[]>(() => {
+    if (!couponCity) return [];
+    const unfinished = races
       .filter((r) => r.city === couponCity && r.status !== 'FINISHED')
       .sort((a, b) => a.race_no - b.race_no);
+    const sourceRaces =
+      unfinished.length > 0
+        ? unfinished
+        : races
+            .filter((r) => r.city === couponCity)
+            .sort((a, b) => a.race_no - b.race_no);
 
-    if (targetRaces.length === 0) return null;
+    if (sourceRaces.length === 0) return [];
 
-    const maxLegs = Math.min(6, targetRaces.length);
-    const couponLegs: number[][] = [];
-
-    for (let i = 0; i < maxLegs; i++) {
-      const race = targetRaces[i];
+    const pickGanyanLeg = (race: Race): number[] => {
       const banko = race.runners.find((r) => r.is_banko);
-      if (banko) {
-        couponLegs.push([banko.horse_no]);
-      } else {
-        const sorted = [...race.runners].sort((a, b) => b.confidence - a.confidence);
-        const count = race.runners.some((r) => r.is_surprise) ? 4 : 3;
-        couponLegs.push(sorted.slice(0, count).map((r) => r.horse_no));
-      }
+      if (banko) return [banko.horse_no];
+      const sorted = [...race.runners].sort((a, b) => b.confidence - a.confidence);
+      const count = race.runners.some((r) => r.is_surprise) ? 4 : 3;
+      return sorted.slice(0, count).map((r) => r.horse_no);
+    };
+
+    const pickPlaseLeg = (race: Race): number[] => {
+      const banko = race.runners.find((r) => r.is_banko);
+      if (banko) return [banko.horse_no];
+      const sorted = [...race.runners].sort((a, b) => b.confidence - a.confidence);
+      return sorted.slice(0, 2).map((r) => r.horse_no);
+    };
+
+    const options: CouponOption[] = [];
+
+    if (sourceRaces.length >= 6) {
+      const target = sourceRaces.slice(-6);
+      options.push({
+        id: 'ALTILI',
+        shortLabel: "6'lı Ganyan",
+        fullName: 'Altılı Ganyan',
+        legs: target.map(pickGanyanLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 0.5,
+        hint: 'Son 6 koşuya göre hazırlandı',
+      });
     }
 
-    const couponName =
-      ['Tekli', 'Çifte', 'Üçlü', 'Dörtlü', 'Beşli', 'Altılı'][maxLegs - 1] + ' Ganyan';
+    if (sourceRaces.length >= 5) {
+      const target = sourceRaces.slice(-5);
+      options.push({
+        id: 'BESLI',
+        shortLabel: "5'li Ganyan",
+        fullName: 'Beşli Ganyan',
+        legs: target.map(pickGanyanLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 0.5,
+        hint: 'Son 5 koşuya göre hazırlandı',
+      });
+    }
 
-    return { legs: couponLegs, cityLabel: `${couponCity} · ${couponName}` };
+    if (sourceRaces.length >= 4) {
+      const target = sourceRaces.slice(-4);
+      options.push({
+        id: 'DORTLU',
+        shortLabel: "4'lü Ganyan",
+        fullName: 'Dörtlü Ganyan',
+        legs: target.map(pickGanyanLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 0.5,
+        hint: 'Son 4 koşuya göre hazırlandı',
+      });
+    }
+
+    if (sourceRaces.length >= 3) {
+      const target = sourceRaces.slice(-3);
+      options.push({
+        id: 'UCLU',
+        shortLabel: "3'lü Ganyan",
+        fullName: 'Üçlü Ganyan',
+        legs: target.map(pickGanyanLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 0.5,
+        hint: 'Son 3 koşuya göre hazırlandı',
+      });
+    }
+
+    if (sourceRaces.length >= 2) {
+      const target = sourceRaces.slice(0, 2);
+      options.push({
+        id: 'CIFTE',
+        shortLabel: "2'li Çifte",
+        fullName: 'Çifte Bahis',
+        legs: target.map(pickGanyanLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 1.0,
+        hint: 'Sıradaki 2 ardışık koşu',
+      });
+    }
+
+    if (sourceRaces.length >= 7) {
+      const target = sourceRaces.slice(-7);
+      options.push({
+        id: 'YEDILI_PLASE',
+        shortLabel: "7'li Plase",
+        fullName: 'Yedili Plase',
+        legs: target.map(pickPlaseLeg),
+        legRaceNos: target.map((r) => r.race_no),
+        unitPrice: 0.5,
+        hint: "Her ayakta ilk 2'ye girecek atlar",
+      });
+    }
+
+    return options;
   }, [races, couponCity]);
 
   const renderAccuracyCard = (compact = false) => (
@@ -809,10 +893,12 @@ const App: React.FC = () => {
                     counts={filterCounts}
                   />
 
-                  {generatedCoupon && (
+                 {couponOptions.length > 0 && (
                     <CouponCard
-                      legs={generatedCoupon.legs}
-                      city={generatedCoupon.cityLabel}
+                      city={couponCity}
+                      options={couponOptions}
+                      selectedType={selectedCouponType}
+                      onSelectType={setSelectedCouponType}
                     />
                   )}
 
