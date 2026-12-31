@@ -42,11 +42,17 @@ export default async function handler(req, res) {
       });
     }
 
-    const trCities = rawCities.filter((c) => {
+    // Karma bülteni aynı günün tekrar koşularını içerdiği için hariç tutulur
+    const cleanCities = rawCities.filter((c) => {
+      const yer = String(c.YER || c.AD || c.KEY || '').toLowerCase();
+      return !yer.includes('karma');
+    });
+
+    const trCities = cleanCities.filter((c) => {
       const yer = String(c.YER || c.AD || c.KEY || '').toLowerCase();
       return !yer.includes('abd') && !yer.includes('fransa') && !yer.includes('ingiltere') && !yer.includes('g.afrika') && !yer.includes('avustralya');
     });
-    const targetCities = (trCities.length > 0 ? trCities : rawCities).slice(0, 4);
+    const targetCities = (trCities.length > 0 ? trCities : cleanCities).slice(0, 4);
 
     const pick = (obj, keys) => {
       if (!obj || typeof obj !== 'object') return undefined;
@@ -64,9 +70,8 @@ export default async function handler(req, res) {
       return '';
     };
 
-    // Pist türü uyumlu (Çim/Kum/Sentetik) ve son yarış ağırlıklı Son6 form puanı
     const parseSurfaceFormScore = (son6, targetSurface) => {
-      if (!son6) return { score: 0, surfaceMatches: 0, recentTop2: false };
+      if (!son6) return { norm: 0, surfaceMatches: 0 };
       const str = String(son6).toUpperCase().trim();
       const tokens = [];
       let currentSurf = '';
@@ -80,22 +85,21 @@ export default async function handler(req, res) {
         }
       }
       const recent = tokens.slice(-6);
-      if (recent.length === 0) return { score: 0, surfaceMatches: 0, recentTop2: false };
+      if (recent.length === 0) return { norm: 0, surfaceMatches: 0 };
 
       let score = 0;
       let surfaceMatches = 0;
       recent.forEach((tk, idx) => {
-        const recencyWeight = 0.55 + (idx / Math.max(1, recent.length - 1 || 1)) * 1.05;
+        const recencyWeight = 0.55 + (idx / Math.max(1, recent.length - 1 || 1)) * 1.1;
         let surfMult = 1.0;
         if (targetSurface && tk.surf) {
           if (tk.surf === targetSurface) {
-            surfMult = 1.32;
+            surfMult = 1.3;
             surfaceMatches++;
           } else {
             surfMult = 0.72;
           }
         }
-
         let basePts = 0;
         if (tk.pos === 1) basePts = 24;
         else if (tk.pos === 2) basePts = 16;
@@ -108,38 +112,36 @@ export default async function handler(req, res) {
       });
 
       const lastToken = recent[recent.length - 1];
-      const recentTop2 = Boolean(lastToken && (lastToken.pos === 1 || lastToken.pos === 2));
-      if (recentTop2) score += 6;
+      if (lastToken && (lastToken.pos === 1 || lastToken.pos === 2)) score += 6;
 
+      // 0..1 arası normalize edilmiş form skoru
       return {
-        score: Math.max(0, Math.min(40, score / 2.6)),
+        norm: Math.max(0, Math.min(1, score / 105)),
         surfaceMatches,
-        recentTop2,
       };
     };
 
-    // Yüksek kazanma oranlı bilinen elit jokeyler
     const ELITE_JOCKEYS = new Map([
-      ['AYHAN KURŞUN', 13],
-      ['ÖZCAN YILDIRIM', 13],
-      ['GÖKHAN KOCAKAYA', 13],
-      ['HALİS KARATAŞ', 12],
-      ['VEDAT ABİŞ', 12],
-      ['AKIN SÖZEN', 11],
-      ['AHMET ÇELİK', 11],
-      ['MÜSLÜM ÇELİK', 11],
-      ['MEHMET KAYA', 10],
-      ['HİŞMAN ÇİZİK', 10],
-      ['MUSTAFA ÇİÇEK', 9],
-      ['MEHMET SALİH ÇELİK', 9],
-      ['NEVZAT AVCİ', 9],
-      ['FURKAN YÜKSEL', 9],
-      ['FERİT YARDIMCI', 9],
-      ['MEHMET AKYAVUZ', 9],
-      ['ERCAN ÇANKAYA', 8],
-      ['NİZAMETTİN DEMİR', 8],
-      ['SAADETTİN BOYRAZ', 8],
-      ['TOLGA YILDIZ', 8],
+      ['AYHAN KURŞUN', 1.0],
+      ['ÖZCAN YILDIRIM', 1.0],
+      ['GÖKHAN KOCAKAYA', 1.0],
+      ['HALİS KARATAŞ', 0.92],
+      ['VEDAT ABİŞ', 0.92],
+      ['AKIN SÖZEN', 0.85],
+      ['AHMET ÇELİK', 0.85],
+      ['MÜSLÜM ÇELİK', 0.85],
+      ['MEHMET KAYA', 0.78],
+      ['HİŞMAN ÇİZİK', 0.78],
+      ['MUSTAFA ÇİÇEK', 0.72],
+      ['MEHMET SALİH ÇELİK', 0.72],
+      ['NEVZAT AVCİ', 0.72],
+      ['FURKAN YÜKSEL', 0.72],
+      ['FERİT YARDIMCI', 0.72],
+      ['MEHMET AKYAVUZ', 0.72],
+      ['ERCAN ÇANKAYA', 0.65],
+      ['NİZAMETTİN DEMİR', 0.65],
+      ['SAADETTİN BOYRAZ', 0.65],
+      ['TOLGA YILDIZ', 0.65],
     ]);
 
     const parseNum = (val) => {
@@ -171,7 +173,6 @@ export default async function handler(req, res) {
 
       const list = progRaces.length > 0 ? progRaces : resRaces;
 
-      // Aynı hipodromda o gün en çok ata binen (en çok tercih edilen) jokeyleri hesapla
       const jockeyRideCounts = new Map();
       list.forEach((rr) => {
         const arr = rr.atlar || rr.ATLAR || [];
@@ -229,14 +230,15 @@ export default async function handler(req, res) {
         const maxHp = Math.max(1, ...hps);
         const s20s = activeRunners.map((hr) => parseNum(pick(hr, ['S20', 's20'])));
         const maxS20 = Math.max(1, ...s20s);
-        const hasAnyAgf = activeRunners.some((hr) => {
-          const a = Math.max(
+        const agfs = activeRunners.map((hr) =>
+          Math.max(
             parseNum(pick(hr, ['AGF', 'agf'])),
             parseNum(pick(hr, ['AGF1', 'agf1'])),
             parseNum(pick(hr, ['AGF2', 'agf2']))
-          );
-          return a > 0;
-        });
+          )
+        );
+        const maxAgf = Math.max(0, ...agfs);
+        const hasAnyAgf = maxAgf > 0;
 
         const scored = activeRunners.map((hr, hIdx) => {
           const horseNo = Number(pick(hr, ['NO', 'no', 'ATNO', 'atno']) || hIdx + 1);
@@ -245,43 +247,47 @@ export default async function handler(req, res) {
           const s20 = parseNum(pick(hr, ['S20', 's20']));
           const son6 = String(pick(hr, ['SON6', 'son6', 'FORM', 'form']) || '');
           const kgs = parseNum(pick(hr, ['KGS', 'kgs']));
-          const agf = Math.max(
-            parseNum(pick(hr, ['AGF', 'agf'])),
-            parseNum(pick(hr, ['AGF1', 'agf1'])),
-            parseNum(pick(hr, ['AGF2', 'agf2']))
-          );
+          const agf = agfs[hIdx] || 0;
           const jockey = String(pick(hr, ['JOKEYADI', 'jokeyadi', 'JOKEY', 'jokey']) || '').trim();
           const jockeyKey = jockey.toLocaleUpperCase('tr');
 
-          // 1) Pist uyumlu Son6 form puanı (max 40; AGF varsa biraz dengelenir)
           const formRes = parseSurfaceFormScore(son6, targetSurface);
-          const formScore = hasAnyAgf ? formRes.score * 0.85 : formRes.score;
+          const hpNorm = hp > 0 ? hp / maxHp : 0.35;
+          const s20Norm = s20 > 0 ? s20 / maxS20 : 0;
 
-          // 2) AGF piyasa güveni (max 54 — güçlü favoriyi korur)
-          const agfScore = agf > 0 ? Math.min(54, agf * 1.15) : 0;
-
-          // 3) HP görece güç (AGF varsa max 20, yoksa max 28)
-          const hpCap = hasAnyAgf ? 20 : 28;
-          const hpScore = hp > 0 ? (hp / maxHp) * hpCap : hpCap * 0.38;
-
-          // 4) S20 son 20 gün performans endeksi (max 14)
-          const s20Score = s20 > 0 ? (s20 / maxS20) * 14 : 0;
-
-          // 5) Jokey ağırlığı (elit jokey + gün içi biniş yoğunluğu, max 16)
-          const elitePts = ELITE_JOCKEYS.get(jockeyKey) || 0;
+          const eliteNorm = ELITE_JOCKEYS.get(jockeyKey) || 0;
           const rides = jockeyRideCounts.get(jockeyKey) || 0;
-          const activityPts = rides > 1 ? (rides / maxJockeyRides) * 7 : 0;
-          const jockeyScore = Math.min(16, elitePts > 0 ? elitePts + activityPts * 0.4 : activityPts);
+          const activityNorm = rides > 1 ? rides / maxJockeyRides : 0;
+          const jockeyNorm = Math.min(1, eliteNorm > 0 ? eliteNorm * 0.75 + activityNorm * 0.25 : activityNorm * 0.6);
 
-          // 6) KGS ideal yarış ritmi (-8 .. +10)
-          let kgsScore = 2;
-          if (kgs >= 7 && kgs <= 28) kgsScore = 10;
-          else if (kgs > 28 && kgs <= 45) kgsScore = 6;
-          else if (kgs > 0 && kgs < 7) kgsScore = 2;
-          else if (kgs > 45 && kgs <= 90) kgsScore = 1;
-          else if (kgs > 90) kgsScore = -8;
+          let kgsNorm = 0.2;
+          if (kgs >= 7 && kgs <= 28) kgsNorm = 1.0;
+          else if (kgs > 28 && kgs <= 45) kgsNorm = 0.65;
+          else if (kgs > 0 && kgs < 7) kgsNorm = 0.3;
+          else if (kgs > 45 && kgs <= 90) kgsNorm = 0.1;
+          else if (kgs > 90) kgsNorm = -0.8;
 
-          const rawScore = 20 + formScore + agfScore + hpScore + s20Score + jockeyScore + kgsScore;
+          let rawScore = 0;
+          if (hasAnyAgf) {
+            // Model v3: AGF piyasa sinyali ana eksen (max 68), form/HP/S20/jokey/KGS dengeli ayrıştırıcı (max ~35)
+            const agfRel = agf / maxAgf;
+            const agfScore = agf > 0 ? Math.min(42, Math.sqrt(agf) * 6.8) + agfRel * 26 : 0;
+            const formScore = formRes.norm * 14;
+            const hpScore = hpNorm * 8;
+            const s20Score = s20Norm * 5;
+            const jockeyScore = jockeyNorm * 6;
+            const kgsScore = kgsNorm * 4;
+            rawScore = 10 + agfScore + formScore + hpScore + s20Score + jockeyScore + kgsScore;
+          } else {
+            // AGF henüz açıklanmadıysa pist uyumlu form + HP + S20 + jokey + KGS
+            rawScore =
+              15 +
+              formRes.norm * 42 +
+              hpNorm * 28 +
+              s20Norm * 14 +
+              jockeyNorm * 15 +
+              kgsNorm * 8;
+          }
 
           const reasonParts = [];
           if (agf > 0) reasonParts.push(`AGF %${agf.toFixed(1)}`);
@@ -310,9 +316,25 @@ export default async function handler(req, res) {
         const margin = topScore - secondScore;
 
         const runners = scored.slice(0, 5).map((item, rank) => {
-          const dominanceBonus = rank === 0 ? Math.min(18, Math.round(margin * 0.75 + (item.agf >= 35 ? (item.agf - 30) * 0.35 : 0))) : 0; const baseConf = rank === 0 ? 74 + dominanceBonus : Math.round(46 + (item.rawScore / Math.max(1, topScore)) * 38 - rank * 4); const confidence = Math.max(45, Math.min(96, baseConf));
-          const is_banko = rank === 0 && (item.agf >= 35 || margin >= 14);
-          const is_surprise = rank >= 2 && (item.agf === 0 || item.agf < 12) && confidence >= 58;
+          const dominanceBonus =
+            rank === 0
+              ? Math.min(
+                  19,
+                  Math.round(
+                    margin * 0.65 + (item.agf >= 35 ? (item.agf - 30) * 0.35 : 0)
+                  )
+                )
+              : 0;
+          const baseConf =
+            rank === 0
+              ? 74 + dominanceBonus
+              : Math.round(
+                  46 + (item.rawScore / Math.max(1, topScore)) * 38 - rank * 4
+                );
+          const confidence = Math.max(45, Math.min(96, baseConf));
+          const is_banko = rank === 0 && (item.agf >= 38 && margin >= 8);
+          const is_surprise =
+            rank >= 2 && (item.agf === 0 || item.agf < 12) && confidence >= 58;
           return {
             horse_no: item.horse_no,
             horse_name: item.horse_name,
@@ -329,11 +351,11 @@ export default async function handler(req, res) {
         const top4 = runners[3];
         const bets = [];
         if (top1) bets.push({ type: 'GANYAN', combination: `${top1.horse_no}${top1.is_banko ? ' Tek' : ''}`, confidence: top1.confidence });
-        if (top1 && top2) bets.push({ type: 'İKİLİ', combination: `${top1.horse_no}/${top2.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence) / 2) });
-        if (top1 && top2 && top3) bets.push({ type: 'ÜÇLÜ BAHİS', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence + top3.confidence) / 3) });
         if (top1 && top2) bets.push({ type: 'PLASE', combination: `${top1.horse_no} / ${top2.horse_no}`, confidence: Math.min(95, Math.round((top1.confidence + top2.confidence) / 2) + 4) });
+        if (top1 && top2) bets.push({ type: 'İKİLİ', combination: `${top1.horse_no}/${top2.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence) / 2) });
         if (top1 && top2) bets.push({ type: 'SIRALI İKİLİ', combination: `${top1.horse_no} → ${top2.horse_no}`, confidence: Math.max(45, Math.round((top1.confidence + top2.confidence) / 2) - 5) });
         if (top1 && top2 && top3) bets.push({ type: 'PLASE İKİLİ', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}`, confidence: Math.min(94, Math.round((top1.confidence + top2.confidence + top3.confidence) / 3) + 5) });
+        if (top1 && top2 && top3) bets.push({ type: 'ÜÇLÜ BAHİS', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}`, confidence: Math.round((top1.confidence + top2.confidence + top3.confidence) / 3) });
         if (top1 && top2 && top3 && top4) bets.push({ type: 'TABELA BAHİS', combination: `${top1.horse_no}/${top2.horse_no}/${top3.horse_no}/${top4.horse_no}`, confidence: Math.max(45, Math.round((top1.confidence + top2.confidence + top3.confidence + top4.confidence) / 4)) });
 
         let success_rate;
@@ -357,12 +379,14 @@ export default async function handler(req, res) {
         });
       });
     }
+
+    // Aynı şehirdeki ardışık koşular için ÇİFTE bahis önerisi ekle
     for (let i = 0; i < allRaces.length - 1; i++) {
       const currRace = allRaces[i];
       const nextRace = allRaces[i + 1];
-      if (nextRace.city === currRace.city && nextRace.race_no === currRace.race_no + 1) {
-        const currTop = currRace.runners[0];
-        const nextTop = nextRace.runners[0];
+      if (currRace.city === nextRace.city && nextRace.race_no === currRace.race_no + 1) {
+        const currTop = currRace.runners && currRace.runners[0];
+        const nextTop = nextRace.runners && nextRace.runners[0];
         if (currTop && nextTop) {
           currRace.bets.push({
             type: 'ÇİFTE',
@@ -387,7 +411,7 @@ export default async function handler(req, res) {
         hitRate: finished.length > 0 ? Math.round((hits / finished.length) * 100) : null,
       },
       meta: {
-        source: `${host} (Resmi Canlı TJK Verisi · Model v2)`,
+        source: `${host} (Resmi Canlı TJK Verisi · Model v3)`,
         cityCount: targetCities.length,
       },
     });
