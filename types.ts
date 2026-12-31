@@ -1,7 +1,7 @@
 export type RaceStatus = 'PENDING' | 'RUNNING' | 'FINISHED';
 
 export interface BetSuggestion {
-  type: 'GANYAN' | 'İKİLİ' | 'SIRALI İKİLİ' | 'ÇİFTE' | 'PLASE' | 'ÜÇLÜ BAHİS';
+  type: 'GANYAN' | 'İKİLİ' | 'SIRALI İKİLİ' | 'ÇİFTE' | 'PLASE' | 'ÜÇLÜ BAHİS' | 'PLASE İKİLİ' | 'TABELA BAHİS';
   combination: string;
   confidence: number;
 }
