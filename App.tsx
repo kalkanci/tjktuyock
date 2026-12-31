@@ -38,7 +38,23 @@ interface FlatHorse {
   status: Race['status'];
 }
 
+const buildDateOptions = () => {
+  const opts: { ymd: string; label: string; sub: string }[] = [];
+  const now = new Date();
+  for (let i = 0; i < 4; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const shortDate = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+    const label = i === 0 ? 'Bugün' : i === 1 ? 'Dün' : shortDate;
+    opts.push({ ymd, label, sub: shortDate });
+  }
+  return opts;
+};
+
 const App: React.FC = () => {
+  const dateOptions = useMemo(() => buildDateOptions(), []);
+  const [selectedDate, setSelectedDate] = useState<string>(() => buildDateOptions()[0].ymd);
+
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('tjk_ai_theme');
@@ -91,7 +107,7 @@ const App: React.FC = () => {
   const [horseFilter, setHorseFilter] = useState<HorseFilter>('TÜMÜ');
   const [horseQuery, setHorseQuery] = useState<string>('');
 
-  const handleStartAgent = async () => {
+  const handleStartAgent = async (targetDate = selectedDate) => {
     if (isRunning) return;
     setIsRunning(true);
     setErrorInfo(null);
@@ -101,7 +117,7 @@ const App: React.FC = () => {
     try {
       const results = await runAutonomousAgent((log) => {
         setLogs((prev) => [...prev, log]);
-      });
+      }, targetDate);
       setRaces(results);
       setLastUpdated(
         new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
@@ -114,15 +130,16 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const cached = getCachedBulletin();
+    setSelectedCity('TÜMÜ');
+    const cached = getCachedBulletin(selectedDate);
     if (cached && cached.races.length > 0) {
       setRaces(cached.races);
       setLastUpdated(cached.savedAt);
     } else {
-      handleStartAgent();
+      handleStartAgent(selectedDate);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedDate]);
 
   const availableCities = useMemo(() => {
     const cities = new Set(races.map((r) => r.city));
@@ -395,7 +412,7 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleStartAgent}
+                onClick={() => handleStartAgent(selectedDate)}
                 disabled={isRunning}
                 aria-label="Canlı Veriyi Yenile"
                 className="m3-pill-press w-11 h-11 rounded-full bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] flex items-center justify-center shadow-sm disabled:opacity-50"
@@ -420,6 +437,32 @@ const App: React.FC = () => {
         </header>
 
         <main className="flex-1 px-3.5 pt-4 pb-28 space-y-4">
+          <div
+            role="group"
+            aria-label="Tarih Seçici"
+            className="grid grid-cols-4 gap-1.5"
+          >
+            {dateOptions.map((opt) => {
+              const isActive = opt.ymd === selectedDate;
+              return (
+                <button
+                  key={opt.ymd}
+                  type="button"
+                  onClick={() => setSelectedDate(opt.ymd)}
+                  disabled={isRunning}
+                  aria-pressed={isActive}
+                  className={`m3-pill-press min-h-[48px] rounded-[18px] border-2 font-extrabold text-xs px-1 flex flex-col items-center justify-center leading-tight transition-colors disabled:opacity-60 ${isActive ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-[#0B6B46] dark:border-[#66E3AA] shadow-sm' : 'bg-[#FFFFFF] dark:bg-[#18231E] text-[#1B3A2C] dark:text-[#D5EAE0] border-[#C8D8CE] dark:border-[#31443B]'}`}
+                >
+                  <span>{opt.label}</span>
+                  {(opt.label === 'Bugün' || opt.label === 'Dün') && (
+                    <span className={`text-[10px] font-bold ${isActive ? 'text-white/85 dark:text-[#052919]/80' : 'text-[#4C6B5D] dark:text-[#98BCAE]'}`}>
+                      {opt.sub}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
           {isRunning && (
             <div className="rounded-[30px] bg-[#FFFFFF] dark:bg-[#18231E] border-2 border-[#0B6B46]/35 dark:border-[#66E3AA]/40 p-6 text-center space-y-4 animate-m3-pop">
               <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
@@ -460,7 +503,7 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleStartAgent}
+                onClick={() => handleStartAgent(selectedDate)}
                 className="m3-pill-press w-full min-h-[54px] rounded-full bg-[#DC2626] text-white font-extrabold text-base flex items-center justify-center gap-2"
               >
                 <RefreshCw size={18} />
