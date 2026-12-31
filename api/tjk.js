@@ -38,7 +38,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         date: dateParam,
         races: [],
-        meta: { source: host, cityCount: 0, message: 'Bugün için TJK programı bulunamadı.' },
+        meta: { source: host, cityCount: 0, message: 'Bu tarih için TJK programı bulunamadı.' },
       });
     }
 
@@ -48,29 +48,105 @@ export default async function handler(req, res) {
     });
     const targetCities = (trCities.length > 0 ? trCities : rawCities).slice(0, 4);
 
-    const parseFormScore = (son6) => {
-      if (!son6) return 0;
-      const chars = String(son6).replace(/[^0-9]/g, '').split('').slice(-6);
-      if (chars.length === 0) return 0;
-      let score = 0;
-      chars.forEach((ch, idx) => {
-        const pos = Number(ch);
-        const weight = 0.6 + (idx / Math.max(1, chars.length)) * 0.8;
-        if (pos === 1) score += 22 * weight;
-        else if (pos === 2) score += 15 * weight;
-        else if (pos === 3) score += 10 * weight;
-        else if (pos === 4) score += 6 * weight;
-        else if (pos === 5) score += 3 * weight;
-      });
-      return Math.min(45, score / 2.2);
-    };
-
     const pick = (obj, keys) => {
       if (!obj || typeof obj !== 'object') return undefined;
       for (const k of keys) {
         if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
       }
       return undefined;
+    };
+
+    const normalizeSurface = (rawSurface) => {
+      const s = String(rawSurface || '').toLocaleUpperCase('tr');
+      if (s.includes('ÇİM') || s.includes('CIM') || s === 'C') return 'C';
+      if (s.includes('SENT') || s === 'S') return 'S';
+      if (s.includes('KUM') || s === 'K') return 'K';
+      return '';
+    };
+
+    // Pist türü uyumlu (Çim/Kum/Sentetik) ve son yarış ağırlıklı Son6 form puanı
+    const parseSurfaceFormScore = (son6, targetSurface) => {
+      if (!son6) return { score: 0, surfaceMatches: 0, recentTop2: false };
+      const str = String(son6).toUpperCase().trim();
+      const tokens = [];
+      let currentSurf = '';
+      for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (ch === 'C' || ch === 'K' || ch === 'S') {
+          currentSurf = ch;
+        } else if (ch >= '0' && ch <= '9') {
+          tokens.push({ surf: currentSurf, pos: Number(ch) });
+          currentSurf = '';
+        }
+      }
+      const recent = tokens.slice(-6);
+      if (recent.length === 0) return { score: 0, surfaceMatches: 0, recentTop2: false };
+
+      let score = 0;
+      let surfaceMatches = 0;
+      recent.forEach((tk, idx) => {
+        const recencyWeight = 0.55 + (idx / Math.max(1, recent.length - 1 || 1)) * 1.05;
+        let surfMult = 1.0;
+        if (targetSurface && tk.surf) {
+          if (tk.surf === targetSurface) {
+            surfMult = 1.32;
+            surfaceMatches++;
+          } else {
+            surfMult = 0.72;
+          }
+        }
+
+        let basePts = 0;
+        if (tk.pos === 1) basePts = 24;
+        else if (tk.pos === 2) basePts = 16;
+        else if (tk.pos === 3) basePts = 11;
+        else if (tk.pos === 4) basePts = 6;
+        else if (tk.pos === 5) basePts = 3;
+        else if (tk.pos === 0 || tk.pos >= 8) basePts = -3;
+
+        score += basePts * recencyWeight * surfMult;
+      });
+
+      const lastToken = recent[recent.length - 1];
+      const recentTop2 = Boolean(lastToken && (lastToken.pos === 1 || lastToken.pos === 2));
+      if (recentTop2) score += 6;
+
+      return {
+        score: Math.max(0, Math.min(40, score / 2.6)),
+        surfaceMatches,
+        recentTop2,
+      };
+    };
+
+    // Yüksek kazanma oranlı bilinen elit jokeyler
+    const ELITE_JOCKEYS = new Map([
+      ['AYHAN KURŞUN', 13],
+      ['ÖZCAN YILDIRIM', 13],
+      ['GÖKHAN KOCAKAYA', 13],
+      ['HALİS KARATAŞ', 12],
+      ['VEDAT ABİŞ', 12],
+      ['AKIN SÖZEN', 11],
+      ['AHMET ÇELİK', 11],
+      ['MÜSLÜM ÇELİK', 11],
+      ['MEHMET KAYA', 10],
+      ['HİŞMAN ÇİZİK', 10],
+      ['MUSTAFA ÇİÇEK', 9],
+      ['MEHMET SALİH ÇELİK', 9],
+      ['NEVZAT AVCİ', 9],
+      ['FURKAN YÜKSEL', 9],
+      ['FERİT YARDIMCI', 9],
+      ['MEHMET AKYAVUZ', 9],
+      ['ERCAN ÇANKAYA', 8],
+      ['NİZAMETTİN DEMİR', 8],
+      ['SAADETTİN BOYRAZ', 8],
+      ['TOLGA YILDIZ', 8],
+    ]);
+
+    const parseNum = (val) => {
+      if (val === undefined || val === null || val === '') return 0;
+      const cleaned = String(val).replace('%', '').replace(',', '.').trim();
+      const n = parseFloat(cleaned);
+      return Number.isFinite(n) ? n : 0;
     };
 
     const allRaces = [];
@@ -95,9 +171,25 @@ export default async function handler(req, res) {
 
       const list = progRaces.length > 0 ? progRaces : resRaces;
 
+      // Aynı hipodromda o gün en çok ata binen (en çok tercih edilen) jokeyleri hesapla
+      const jockeyRideCounts = new Map();
+      list.forEach((rr) => {
+        const arr = rr.atlar || rr.ATLAR || [];
+        arr.forEach((hr) => {
+          const jk = String(pick(hr, ['JOKEYADI', 'jokeyadi', 'JOKEY', 'jokey']) || '')
+            .trim()
+            .toLocaleUpperCase('tr');
+          if (jk) jockeyRideCounts.set(jk, (jockeyRideCounts.get(jk) || 0) + 1);
+        });
+      });
+      const maxJockeyRides = Math.max(1, ...Array.from(jockeyRideCounts.values()));
+
       list.forEach((raceRaw, idx) => {
         const raceNo = Number(pick(raceRaw, ['NO', 'no', 'RACENO']) || idx + 1);
         const time = String(pick(raceRaw, ['SAAT', 'saat', 'TIME']) || '00:00').slice(0, 5);
+        const targetSurface = normalizeSurface(
+          pick(raceRaw, ['PIST', 'pist', 'PISTADI', 'pistadi', 'PIST_TURU'])
+        );
         const resMatch = resByNo.get(raceNo);
 
         const rawRunners = raceRaw.atlar || raceRaw.ATLAR || (resMatch && (resMatch.atlar || resMatch.ATLAR)) || [];
@@ -133,28 +225,72 @@ export default async function handler(req, res) {
           return kosmaz !== true && kosmaz !== '1' && kosmaz !== 1;
         });
 
-        const hps = activeRunners.map((hr) => Number(pick(hr, ['HANDIKAP', 'handikap', 'HP', 'hp']) || 0));
+        const hps = activeRunners.map((hr) => parseNum(pick(hr, ['HANDIKAP', 'handikap', 'HP', 'hp'])));
         const maxHp = Math.max(1, ...hps);
+        const s20s = activeRunners.map((hr) => parseNum(pick(hr, ['S20', 's20'])));
+        const maxS20 = Math.max(1, ...s20s);
+        const hasAnyAgf = activeRunners.some((hr) => {
+          const a = Math.max(
+            parseNum(pick(hr, ['AGF', 'agf'])),
+            parseNum(pick(hr, ['AGF1', 'agf1'])),
+            parseNum(pick(hr, ['AGF2', 'agf2']))
+          );
+          return a > 0;
+        });
 
         const scored = activeRunners.map((hr, hIdx) => {
           const horseNo = Number(pick(hr, ['NO', 'no', 'ATNO', 'atno']) || hIdx + 1);
           const horseName = String(pick(hr, ['AD', 'ad', 'ATADI', 'atadi']) || `At #${horseNo}`);
-          const hp = Number(pick(hr, ['HANDIKAP', 'handikap', 'HP', 'hp']) || 0);
+          const hp = parseNum(pick(hr, ['HANDIKAP', 'handikap', 'HP', 'hp']));
+          const s20 = parseNum(pick(hr, ['S20', 's20']));
           const son6 = String(pick(hr, ['SON6', 'son6', 'FORM', 'form']) || '');
-          const kgs = Number(pick(hr, ['KGS', 'kgs']) || 0);
-          const agfRaw = String(pick(hr, ['AGF', 'agf', 'AGF1', 'agf1']) || '').replace('%', '').replace(',', '.');
-          const agf = parseFloat(agfRaw) || 0;
-          const jockey = String(pick(hr, ['JOKEYADI', 'jokeyadi', 'JOKEY', 'jokey']) || '');
+          const kgs = parseNum(pick(hr, ['KGS', 'kgs']));
+          const agf = Math.max(
+            parseNum(pick(hr, ['AGF', 'agf'])),
+            parseNum(pick(hr, ['AGF1', 'agf1'])),
+            parseNum(pick(hr, ['AGF2', 'agf2']))
+          );
+          const jockey = String(pick(hr, ['JOKEYADI', 'jokeyadi', 'JOKEY', 'jokey']) || '').trim();
+          const jockeyKey = jockey.toLocaleUpperCase('tr');
 
-          const formScore = parseFormScore(son6);
-          const hpScore = hp > 0 ? (hp / maxHp) * 32 : 12;
-          const agfScore = agf > 0 ? Math.min(35, agf * 0.85) : 0;
-          const kgsScore = kgs > 0 && kgs <= 35 ? 10 : kgs > 90 ? -6 : 4;
-          const rawScore = 25 + formScore + hpScore + agfScore + kgsScore;
+          // 1) Pist uyumlu Son6 form puanı (max 40; AGF varsa biraz dengelenir)
+          const formRes = parseSurfaceFormScore(son6, targetSurface);
+          const formScore = hasAnyAgf ? formRes.score * 0.85 : formRes.score;
+
+          // 2) AGF piyasa güveni (max 54 — güçlü favoriyi korur)
+          const agfScore = agf > 0 ? Math.min(54, agf * 1.15) : 0;
+
+          // 3) HP görece güç (AGF varsa max 20, yoksa max 28)
+          const hpCap = hasAnyAgf ? 20 : 28;
+          const hpScore = hp > 0 ? (hp / maxHp) * hpCap : hpCap * 0.38;
+
+          // 4) S20 son 20 gün performans endeksi (max 14)
+          const s20Score = s20 > 0 ? (s20 / maxS20) * 14 : 0;
+
+          // 5) Jokey ağırlığı (elit jokey + gün içi biniş yoğunluğu, max 16)
+          const elitePts = ELITE_JOCKEYS.get(jockeyKey) || 0;
+          const rides = jockeyRideCounts.get(jockeyKey) || 0;
+          const activityPts = rides > 1 ? (rides / maxJockeyRides) * 7 : 0;
+          const jockeyScore = Math.min(16, elitePts > 0 ? elitePts + activityPts * 0.4 : activityPts);
+
+          // 6) KGS ideal yarış ritmi (-8 .. +10)
+          let kgsScore = 2;
+          if (kgs >= 7 && kgs <= 28) kgsScore = 10;
+          else if (kgs > 28 && kgs <= 45) kgsScore = 6;
+          else if (kgs > 0 && kgs < 7) kgsScore = 2;
+          else if (kgs > 45 && kgs <= 90) kgsScore = 1;
+          else if (kgs > 90) kgsScore = -8;
+
+          const rawScore = 20 + formScore + agfScore + hpScore + s20Score + jockeyScore + kgsScore;
 
           const reasonParts = [];
           if (agf > 0) reasonParts.push(`AGF %${agf.toFixed(1)}`);
           if (hp > 0) reasonParts.push(`HP ${hp}`);
+          if (s20 > 0) reasonParts.push(`S20 ${s20}`);
+          if (formRes.surfaceMatches > 0 && targetSurface) {
+            const surfLabel = targetSurface === 'C' ? 'Çim' : targetSurface === 'S' ? 'Sentetik' : 'Kum';
+            reasonParts.push(`${surfLabel} pist uyumlu`);
+          }
           if (son6) reasonParts.push(`Son6: ${son6}`);
           if (kgs > 0) reasonParts.push(`KGS ${kgs}`);
           if (jockey) reasonParts.push(`Jokey: ${jockey}`);
@@ -175,7 +311,7 @@ export default async function handler(req, res) {
 
         const runners = scored.slice(0, 5).map((item, rank) => {
           const confidence = Math.max(45, Math.min(96, Math.round(52 + (item.rawScore / Math.max(1, topScore)) * 40 - rank * 5)));
-          const is_banko = rank === 0 && (margin >= 9 || confidence >= 88);
+          const is_banko = rank === 0 && (margin >= 10 || confidence >= 88);
           const is_surprise = rank >= 2 && (item.agf === 0 || item.agf < 12) && confidence >= 58;
           return {
             horse_no: item.horse_no,
@@ -231,7 +367,7 @@ export default async function handler(req, res) {
         hitRate: finished.length > 0 ? Math.round((hits / finished.length) * 100) : null,
       },
       meta: {
-        source: `${host} (Resmi Canlı TJK Verisi)`,
+        source: `${host} (Resmi Canlı TJK Verisi · Model v2)`,
         cityCount: targetCities.length,
       },
     });
