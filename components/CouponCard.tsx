@@ -97,7 +97,8 @@ export const CouponCard: React.FC<CouponCardProps> = ({
       </div>
 
       {/* Kupon Türü Seçici (6'lı, 5'li, 4'lü, 3'lü, 2'li Çifte, 7'li Plase) */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="text-xs font-extrabold uppercase tracking-wider text-[#1E4735] dark:text-[#A9CEBC]">Kupon Türünü Seçin</div>
+        <div className="grid grid-cols-3 gap-2">
         {options.map((opt) => {
           const isSelected = opt.id === active.id;
           return (
