@@ -310,8 +310,8 @@ export default async function handler(req, res) {
         const margin = topScore - secondScore;
 
         const runners = scored.slice(0, 5).map((item, rank) => {
-          const confidence = Math.max(45, Math.min(96, Math.round(52 + (item.rawScore / Math.max(1, topScore)) * 40 - rank * 5)));
-          const is_banko = rank === 0 && (margin >= 10 || confidence >= 88);
+          const dominanceBonus = rank === 0 ? Math.min(18, Math.round(margin * 0.75 + (item.agf >= 35 ? (item.agf - 30) * 0.35 : 0))) : 0; const baseConf = rank === 0 ? 74 + dominanceBonus : Math.round(46 + (item.rawScore / Math.max(1, topScore)) * 38 - rank * 4); const confidence = Math.max(45, Math.min(96, baseConf));
+          const is_banko = rank === 0 && (item.agf >= 35 || margin >= 14);
           const is_surprise = rank >= 2 && (item.agf === 0 || item.agf < 12) && confidence >= 58;
           return {
             horse_no: item.horse_no,
