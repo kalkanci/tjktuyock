@@ -1,144 +1,344 @@
 import React, { useState } from 'react';
-import { Race } from '../types';
-import { Zap, TrendingUp, Clock, CheckCircle2, Link, Trophy, Flame, Copy, Check } from 'lucide-react';
+import { Race, Runner } from '../types';
+import {
+  Zap,
+  Clock,
+  CheckCircle2,
+  Trophy,
+  Flame,
+  Copy,
+  Check,
+  Star,
+  XCircle,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 
 interface RaceGroupProps {
   race: Race;
   index?: number;
 }
 
-const safeHostname = (rawUrl: string): string => {
-  try {
-    return new URL(rawUrl).hostname.replace(/^www\./, '');
-  } catch {
-    return rawUrl;
+export const getStrengthMeta = (runner: Runner) => {
+  const pct = Math.max(0, Math.min(100, Math.round(runner.confidence || 0)));
+  if (pct >= 85 || runner.is_banko) {
+    return {
+      pct,
+      label: 'Çok Güçlü (Banko)',
+      shortLabel: 'Çok Güçlü',
+      badgeClass:
+        'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919]',
+      barClass: 'bg-[#0B6B46] dark:bg-[#66E3AA]',
+      pctBoxClass:
+        'bg-[#D8F3E5] dark:bg-[#103828] text-[#084C31] dark:text-[#7EF2BD] border-[#0B6B46]/30 dark:border-[#66E3AA]/40',
+    };
   }
+  if (pct >= 70) {
+    return {
+      pct,
+      label: 'İyi Şans (Plase)',
+      shortLabel: 'İyi Şans',
+      badgeClass:
+        'bg-[#1D4ED8] dark:bg-[#7DB3FF] text-white dark:text-[#072047]',
+      barClass: 'bg-[#1D4ED8] dark:bg-[#7DB3FF]',
+      pctBoxClass:
+        'bg-[#DBEAFE] dark:bg-[#152B4D] text-[#1E3A8A] dark:text-[#A9CCFF] border-[#1D4ED8]/30 dark:border-[#7DB3FF]/40',
+    };
+  }
+  return {
+    pct,
+    label: 'Sürpriz Denemesi',
+    shortLabel: 'Sürpriz',
+    badgeClass:
+      'bg-[#B45309] dark:bg-[#FBBF24] text-white dark:text-[#3B1E00]',
+    barClass: 'bg-[#D97706] dark:bg-[#FBBF24]',
+    pctBoxClass:
+      'bg-[#FEF3C7] dark:bg-[#3A280A] text-[#92400E] dark:text-[#FDE68A] border-[#D97706]/35 dark:border-[#FBBF24]/40',
+  };
+};
+
+export const simplifyReason = (raw: string): string => {
+  if (!raw) return 'Canlı TJK verilerine göre öne çıkan safkan.';
+  const parts: string[] = [];
+
+  if (/AGF/i.test(raw)) {
+    const m = raw.match(/AGF[^0-9]*([0-9.,]+%?)/i);
+    parts.push(m ? `Halkın favorisi (${m[1]})` : 'Halkın favorilerinden');
+  }
+  if (/\bHP\b|Handikap/i.test(raw)) {
+    const m = raw.match(/HP[^0-9]*([0-9]+)/i);
+    parts.push(m ? `Form puanı ${m[1]}` : 'Yüksek form puanı');
+  }
+  if (/Son\s*6|son yarış|form/i.test(raw)) {
+    parts.push('Son yarışları dengeli');
+  }
+  if (/KGS/i.test(raw)) {
+    parts.push('Yarış aralığı uygun');
+  }
+  const jockeyMatch = raw.match(/Jokey[:\s]+([^·•|,\n]+)/i);
+  if (jockeyMatch && jockeyMatch[1]) {
+    parts.push(`Jokey: ${jockeyMatch[1].trim()}`);
+  }
+
+  if (parts.length > 0) {
+    return parts.join(' · ');
+  }
+
+  return raw
+    .replace(/\bAGF\b/g, 'Halk Favorisi')
+    .replace(/\bHP\b/g, 'Form Puanı')
+    .replace(/\bKGS\b/g, 'Koşu Aralığı');
 };
 
 export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
   const [copiedBet, setCopiedBet] = useState<string | null>(null);
+  const [showAllRunners, setShowAllRunners] = useState<boolean>(false);
+
   const isFinished = race.status === 'FINISHED';
   const isRunning = race.status === 'RUNNING';
   const banko = race.runners.find((r) => r.is_banko);
+
+  const topPick = useMemoTopPick(race.runners);
+  const winnerRunner =
+    isFinished && race.actual_winner_no !== undefined
+      ? race.runners.find((r) => r.horse_no === race.actual_winner_no)
+      : undefined;
+
+  const visibleRunners =
+    showAllRunners || race.runners.length <= 3
+      ? race.runners
+      : race.runners.slice(0, 3);
 
   const handleCopyBet = async (label: string) => {
     try {
       await navigator.clipboard.writeText(`${race.city} ${race.race_no}. Koşu — ${label}`);
       setCopiedBet(label);
-      setTimeout(() => setCopiedBet(null), 1600);
-    } catch {}
+      setTimeout(() => setCopiedBet(null), 1800);
+    } catch {
+      // Kopyalama desteklenmiyorsa yoksay
+    }
   };
 
   return (
     <article
-      style={{ animationDelay: `${Math.min(index * 75, 450)}ms` }}
-      className={`m3-card-lift animate-m3-enter rounded-[30px] overflow-hidden border relative ${
+      style={{ animationDelay: `${Math.min(index * 55, 320)}ms` }}
+      className={`m3-card-lift animate-m3-enter rounded-[28px] overflow-hidden border-2 ${
         isFinished
-          ? 'bg-white/70 dark:bg-[#121C18]/85 border-emerald-950/10 dark:border-emerald-200/10 shadow-md'
+          ? 'bg-[#FFFFFF] dark:bg-[#161F1B] border-[#C9D8CF] dark:border-[#2C3C34] shadow-sm'
           : isRunning
-            ? 'bg-white dark:bg-[#172620] border-amber-400/50 shadow-[0_18px_50px_rgba(251,191,36,0.16)]'
-            : 'bg-white dark:bg-[#16231D] border-emerald-950/10 dark:border-emerald-300/15 shadow-[0_14px_44px_rgba(0,0,0,0.08)] dark:shadow-[0_18px_52px_rgba(0,0,0,0.4)]'
+            ? 'bg-[#FFFFFF] dark:bg-[#1A241E] border-[#D97706] dark:border-[#FBBF24] shadow-md'
+            : 'bg-[#FFFFFF] dark:bg-[#18221E] border-[#CFDCD4] dark:border-[#2E4037] shadow-sm'
       }`}
     >
-      <div className="px-5 py-4 bg-emerald-950/[0.03] dark:bg-[#0F1814]/80 border-b border-emerald-950/10 dark:border-emerald-200/10 flex flex-wrap justify-between items-center gap-3">
-        <div className="flex items-center gap-3.5">
-          <div className={`w-12 h-12 rounded-[18px] flex flex-col items-center justify-center font-extrabold leading-none border transition-transform duration-300 hover:scale-110 ${isFinished ? 'bg-emerald-950/10 dark:bg-[#1E2B25] text-emerald-950/60 dark:text-[#8CA89A] border-transparent' : isRunning ? 'bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/40' : 'bg-emerald-500/15 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'}`}>
-            <span className="text-base">{race.race_no}.</span>
-            <span className="text-[9px] tracking-widest opacity-80">KOŞU</span>
+      {isFinished && race.success_rate && (
+        <div
+          className={`px-4 py-3.5 border-b-2 flex items-center justify-between gap-2 ${
+            race.success_rate === 'HIT'
+              ? 'bg-[#0B6B46] dark:bg-[#134D34] text-white border-[#085236] dark:border-[#66E3AA]/40'
+              : race.success_rate === 'CLOSE'
+                ? 'bg-[#B45309] dark:bg-[#52340A] text-white border-[#92400E] dark:border-[#FBBF24]/40'
+                : 'bg-[#475569] dark:bg-[#2A3330] text-white border-[#334155] dark:border-[#475550]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-extrabold text-sm">
+            {race.success_rate === 'HIT' && <CheckCircle2 size={20} />}
+            {race.success_rate === 'CLOSE' && <Star size={20} />}
+            {race.success_rate === 'MISS' && <XCircle size={20} />}
+            <span>
+              {race.success_rate === 'HIT'
+                ? 'TUTTU (1. GELDİ)'
+                : race.success_rate === 'CLOSE'
+                  ? "İLK 3'TE (PLASE)"
+                  : 'TUTMADI'}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-extrabold text-emerald-950 dark:text-[#ECF8F1]">{race.city}</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/5 dark:bg-white/5 text-xs font-mono font-bold text-emerald-900/75 dark:text-[#BDD4C8]">
-                <Clock size={11} />
+          <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-black/20">
+            Sonuçlandı
+          </span>
+        </div>
+      )}
+
+      <div className="px-4 py-4 bg-[#F1F6F3] dark:bg-[#121A16] border-b-2 border-[#DCE7E0] dark:border-[#26362F] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-14 h-14 rounded-[20px] flex flex-col items-center justify-center font-extrabold leading-none shrink-0 border-2 ${
+              isFinished
+                ? 'bg-[#E2EBE5] dark:bg-[#24322B] text-[#284034] dark:text-[#B8D1C4] border-transparent'
+                : isRunning
+                  ? 'bg-[#FEF3C7] dark:bg-[#4A320A] text-[#92400E] dark:text-[#FDE68A] border-[#D97706]'
+                  : 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-transparent'
+            }`}
+          >
+            <span className="text-lg">{race.race_no}.</span>
+            <span className="text-[10px] tracking-wider mt-0.5">KOŞU</span>
+          </div>
+
+          <div className="min-w-0">
+            <h3 className="text-base font-extrabold text-[#0D2118] dark:text-[#F2FBF6] truncate">
+              {race.city}
+            </h3>
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCE9E1] dark:bg-[#22322B] text-xs font-mono font-extrabold text-[#153526] dark:text-[#D3EBDD]">
+                <Clock size={12} />
                 {race.time}
               </span>
-            </div>
-            <div className="mt-1 flex items-center gap-2">
               {isRunning && (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#B45309] dark:text-[#FBBF24]">
                   Koşu Devam Ediyor
                 </span>
               )}
-              {isFinished && race.success_rate && (
-                <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-extrabold tracking-wide ${race.success_rate === 'HIT' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : race.success_rate === 'CLOSE' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-red-500/15 text-red-600 dark:text-red-300'}`}>
-                  {race.success_rate === 'HIT' ? 'TAHMİN TUTTU' : race.success_rate === 'CLOSE' ? 'YAKIN SONUÇ' : 'TUTMADI'}
+              {!isFinished && !isRunning && banko && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] text-xs font-extrabold">
+                  <Zap size={12} className="fill-current" />
+                  Banko Var
                 </span>
               )}
-              {!isFinished && !isRunning && (
-                <span className="text-[11px] text-emerald-900/55 dark:text-[#89A596] font-medium">{race.runners.length} öne çıkan safkan</span>
-              )}
             </div>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {!isFinished && banko && (
-            <div className="inline-flex items-center gap-1.5 bg-emerald-500/15 dark:bg-emerald-400/15 px-3 py-1.5 rounded-full border border-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
-              <Zap size={12} className="text-emerald-600 dark:text-emerald-400 fill-current" />
-              <span className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 tracking-wide">BANKO VAR</span>
-            </div>
-          )}
-          {isFinished && (
-            <span className="px-3 py-1 rounded-full bg-emerald-950/5 dark:bg-white/5 text-[10px] text-emerald-900/60 dark:text-[#8CA89A] uppercase font-extrabold tracking-widest">Sonuçlandı</span>
-          )}
         </div>
       </div>
+
       {isFinished && race.actual_winner_no !== undefined && (
-        <div className="px-5 py-3.5 bg-gradient-to-r from-amber-400/20 via-amber-300/10 to-transparent border-b border-amber-400/25 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-full bg-amber-400 text-[#3B2500] font-black flex items-center justify-center text-base shadow-[0_0_22px_rgba(251,191,36,0.55)] shrink-0">
-            {race.actual_winner_no}
+        <div className="px-4 py-3.5 bg-[#FFFBEB] dark:bg-[#2A2210] border-b-2 border-[#FDE68A] dark:border-[#5C4514] space-y-2">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[#92400E] dark:text-[#FDE68A] uppercase tracking-wide">
+            <Trophy size={15} />
+            <span>Tahmin ve Resmi Sonuç Karşılaştırması</span>
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] text-amber-700 dark:text-amber-300 font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-              <Trophy size={13} />
-              Resmi Kazanan
+          <div className="grid grid-cols-1 gap-1.5 text-sm font-bold text-[#1A261F] dark:text-[#F4F8F5]">
+            {topPick && (
+              <div>
+                <span className="opacity-70">Bizim 1. Tahmin: </span>
+                <span>
+                  #{topPick.horse_no} {topPick.horse_name}
+                </span>
+              </div>
+            )}
+            <div>
+              <span className="opacity-70">Resmi Kazanan: </span>
+              <span className="text-[#92400E] dark:text-[#FBBF24] font-extrabold">
+                #{race.actual_winner_no} {winnerRunner ? winnerRunner.horse_name : ''}
+              </span>
             </div>
-            {race.result_summary && <p className="text-xs text-emerald-950/80 dark:text-[#C5DBD0] mt-0.5 leading-snug">{race.result_summary}</p>}
+            {race.result_summary && (
+              <p className="text-xs font-semibold text-[#3C4F44] dark:text-[#C4D9CE] pt-0.5">
+                {race.result_summary}
+              </p>
+            )}
           </div>
         </div>
       )}
-      <div className="divide-y divide-emerald-950/8 dark:divide-emerald-200/8">
-        {race.runners.map((runner, idx) => {
+
+      <div className="divide-y-2 divide-[#E6EFEA] dark:divide-[#24342D]">
+        {visibleRunners.map((runner, idx) => {
           const isWinner = isFinished && race.actual_winner_no === runner.horse_no;
-          const clampedConfidence = Math.max(0, Math.min(100, runner.confidence || 0));
+          const strength = getStrengthMeta(runner);
+          const plainReason = simplifyReason(runner.reason);
+
           return (
-            <div key={`${runner.horse_no}-${idx}`} className={`p-4 sm:px-5 transition-all duration-300 ${isWinner ? 'bg-amber-400/10' : 'hover:bg-emerald-500/[0.06] dark:hover:bg-emerald-400/[0.06]'}`}>
-              <div className="flex items-start gap-3.5">
-                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-black font-mono border shrink-0 transition-transform duration-300 hover:scale-110 ${isWinner ? 'bg-amber-400 text-[#3B2500] border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.45)]' : runner.is_banko ? 'bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] border-transparent shadow-[0_0_16px_rgba(16,185,129,0.4)]' : runner.is_surprise ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/40' : 'bg-emerald-950/5 dark:bg-[#1E2E27] text-emerald-950 dark:text-[#D1E5DA] border-emerald-950/15 dark:border-emerald-200/15'}`}>
+            <div
+              key={`${runner.horse_no}-${idx}`}
+              className={`p-4 ${
+                isWinner
+                  ? 'bg-[#FEF9E7] dark:bg-[#2A2412]'
+                  : 'bg-[#FFFFFF] dark:bg-[#18221E]'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-12 h-12 rounded-full flex items-center justify-center text-xl font-black font-mono shrink-0 border-2 ${
+                    isWinner
+                      ? 'bg-[#F59E0B] text-[#2A1400] border-[#D97706]'
+                      : runner.is_banko
+                        ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-transparent'
+                        : 'bg-[#EBF2EE] dark:bg-[#25352E] text-[#10261C] dark:text-[#F0F7F3] border-[#C5D6CC] dark:border-[#395046]'
+                  }`}
+                >
                   {runner.horse_no}
                 </div>
+
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className={`font-extrabold text-sm tracking-tight ${isWinner ? 'text-amber-700 dark:text-amber-300' : runner.is_banko ? 'text-emerald-700 dark:text-emerald-300' : 'text-emerald-950 dark:text-[#ECF8F1]'}`}>{runner.horse_name}</h4>
-                      {runner.is_banko && <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"><Zap size={10} />BANKO</span>}
-                      {runner.is_surprise && <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300"><Flame size={10} />SÜRPRİZ</span>}
-                      {isWinner && <CheckCircle2 size={16} className="text-amber-500 dark:text-amber-400" />}
-                    </div>
-                    {!isFinished && (
-                      <div className="inline-flex items-center gap-1 text-xs font-mono font-bold text-emerald-800 dark:text-emerald-300">
-                        <TrendingUp size={13} />
-                        <span>%{clampedConfidence}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-lg font-extrabold text-[#0C1F17] dark:text-[#F3FBF7] leading-snug break-words">
+                        {runner.horse_name}
+                      </h4>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        <span
+                          className={`inline-flex items-center gap-1 text-xs font-extrabold px-2.5 py-0.5 rounded-full ${strength.badgeClass}`}
+                        >
+                          {runner.is_banko ? (
+                            <Zap size={12} className="fill-current" />
+                          ) : runner.is_surprise ? (
+                            <Flame size={12} />
+                          ) : null}
+                          {strength.label}
+                        </span>
+                        {isWinner && (
+                          <span className="inline-flex items-center gap-1 text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#F59E0B] text-[#2A1400]">
+                            <Trophy size={12} />
+                            1. Geldi
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <p className="text-xs text-emerald-950/65 dark:text-[#9BB5A7] mt-1 leading-relaxed">{runner.reason}</p>
-                  {!isFinished && (
-                    <div className="mt-2.5 h-1.5 w-full rounded-full bg-emerald-950/10 dark:bg-white/10 overflow-hidden">
-                      <div style={{ width: `${clampedConfidence}%`, animationDelay: `${idx * 100 + 180}ms` }} className={`h-full rounded-full animate-m3-bar ${runner.is_banko ? 'bg-gradient-to-r from-emerald-500 to-teal-300' : runner.is_surprise ? 'bg-gradient-to-r from-amber-500 to-yellow-300' : 'bg-gradient-to-r from-emerald-600/80 to-emerald-400/80'}`} />
                     </div>
-                  )}
+
+                    <div
+                      className={`shrink-0 px-3 py-1.5 rounded-[16px] border-2 text-center ${strength.pctBoxClass}`}
+                    >
+                      <div className="text-lg font-black font-mono leading-none">
+                        %{strength.pct}
+                      </div>
+                      <div className="text-[10px] font-extrabold uppercase mt-0.5 opacity-85">
+                        Tahmin
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 h-2.5 w-full rounded-full bg-[#E1ECE5] dark:bg-[#273830] overflow-hidden">
+                    <div
+                      style={{
+                        width: `${strength.pct}%`,
+                        animationDelay: `${idx * 80 + 100}ms`,
+                      }}
+                      className={`h-full rounded-full animate-m3-bar ${strength.barClass}`}
+                    />
+                  </div>
+
+                  <p className="text-sm font-semibold text-[#2A4236] dark:text-[#C5DBD0] mt-2 leading-relaxed">
+                    {plainReason}
+                  </p>
                 </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {race.runners.length > 3 && (
+        <div className="px-4 py-3 bg-[#F4F8F5] dark:bg-[#131C18] border-t-2 border-[#E2ECE6] dark:border-[#24342D]">
+          <button
+            type="button"
+            onClick={() => setShowAllRunners((v) => !v)}
+            className="m3-pill-press w-full min-h-[48px] rounded-full bg-[#E3EFE8] dark:bg-[#22322B] text-[#0D2E20] dark:text-[#E5F4EC] text-sm font-extrabold flex items-center justify-center gap-2"
+          >
+            {showAllRunners ? (
+              <>
+                <ChevronUp size={18} />
+                <span>Daha Az Göster</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown size={18} />
+                <span>Diğer {race.runners.length - 3} Atı Göster</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
       {race.bets && race.bets.length > 0 && (
-        <div className="px-5 py-3.5 bg-emerald-950/[0.025] dark:bg-[#0F1814]/70 border-t border-emerald-950/10 dark:border-emerald-200/10">
-          <h5 className="text-[10px] font-extrabold text-emerald-900/55 dark:text-[#8CA89A] uppercase tracking-widest mb-2.5 flex items-center gap-1.5">
-            <Zap size={11} className="text-emerald-600 dark:text-emerald-400" />
+        <div className="px-4 py-4 bg-[#EEF5F1] dark:bg-[#121B17] border-t-2 border-[#DCE7E0] dark:border-[#24342D]">
+          <h5 className="text-xs font-extrabold text-[#254A39] dark:text-[#A9C7B7] uppercase tracking-wider mb-2.5">
             Önerilen Bahisler (Kopyalamak İçin Dokunun)
           </h5>
           <div className="flex flex-wrap gap-2">
@@ -146,27 +346,40 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
               const label = `${bet.type}: ${bet.combination}`;
               const isCopied = copiedBet === label;
               return (
-                <button key={i} type="button" onClick={() => handleCopyBet(label)} className={`m3-pill-press inline-flex items-center rounded-full overflow-hidden border text-xs ${isCopied ? 'border-emerald-400 bg-emerald-500 text-[#003824]' : 'border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#1B2B24]'}`}>
-                  <span className={`px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${isCopied ? 'bg-black/10' : 'bg-emerald-950/5 dark:bg-white/5 text-emerald-900/70 dark:text-[#A4BFB1]'}`}>{bet.type}</span>
-                  <span className="px-2.5 py-1 font-mono font-extrabold flex items-center gap-1.5">{bet.combination}{isCopied ? <Check size={11} /> : <Copy size={11} className="opacity-45" />}</span>
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => handleCopyBet(label)}
+                  className={`m3-pill-press min-h-[48px] inline-flex items-center rounded-full overflow-hidden border-2 text-sm font-extrabold ${
+                    isCopied
+                      ? 'border-[#0B6B46] dark:border-[#66E3AA] bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919]'
+                      : 'border-[#C6D8CE] dark:border-[#344A40] bg-[#FFFFFF] dark:bg-[#1D2B24] text-[#0E241A] dark:text-[#ECF7F1]'
+                  }`}
+                >
+                  <span
+                    className={`px-3 py-2 text-xs font-extrabold ${
+                      isCopied
+                        ? 'bg-black/15'
+                        : 'bg-[#E5EFE9] dark:bg-[#283B32] text-[#1C4532] dark:text-[#BDE0CE]'
+                    }`}
+                  >
+                    {bet.type}
+                  </span>
+                  <span className="px-3 py-2 font-mono font-extrabold flex items-center gap-1.5">
+                    <span>{bet.combination}</span>
+                    {isCopied ? <Check size={15} /> : <Copy size={15} className="opacity-60" />}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
       )}
-      {race.sources && race.sources.length > 0 && (
-        <div className="px-5 py-2.5 bg-emerald-950/[0.04] dark:bg-[#0B120F] border-t border-emerald-950/10 dark:border-emerald-200/10 flex items-center gap-2">
-          <Link size={11} className="text-emerald-700/60 dark:text-[#7F9B8D] shrink-0" />
-          <div className="flex gap-2 overflow-x-auto no-scrollbar">
-            {race.sources.map((src, i) => (
-              <a key={i} href={src} target="_blank" rel="noopener noreferrer" className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:underline whitespace-nowrap">
-                {safeHostname(src)}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
     </article>
   );
 };
+
+function useMemoTopPick(runners: Runner[]): Runner | undefined {
+  if (!runners || runners.length === 0) return undefined;
+  return [...runners].sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0];
+}
