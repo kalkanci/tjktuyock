@@ -24,7 +24,8 @@ import {
   Search,
   Clock,
   ArrowRight,
-  Terminal,
+  Download,
+  X,
 } from 'lucide-react';
 
 type MobileTab = 'SONUCLAR' | 'TAKVIM' | 'ATLAR' | 'TAHMIN';
@@ -103,6 +104,27 @@ const App: React.FC = () => {
   const [showRawError, setShowRawError] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showInstallTip, setShowInstallTip] = useState(false);
+  const [hideInstallBanner, setHideInstallBanner] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(() => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true));
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
 
   const [selectedCity, setSelectedCity] = useState<string>('TÜMÜ');
   const [horseFilter, setHorseFilter] = useState<HorseFilter>('TÜMÜ');
@@ -506,21 +528,55 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          {logs.length > 0 && !isRunning && (
-            <div className="mt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowLogDrawer((v) => !v)}
-                className="text-xs font-extrabold text-[#2B503F] dark:text-[#98BCAE] inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:underline"
-              >
-                <Terminal size={12} />
-                <span>{showLogDrawer ? 'Kayıtları Gizle' : 'Sistem Kayıtları'}</span>
-              </button>
-            </div>
-          )}
-        </header>
+          </header>
 
         <main className="flex-1 px-3.5 pt-4 pb-28 space-y-4">
+          {!isStandalone && !hideInstallBanner && (
+            <div className="rounded-[24px] bg-[#E8F4ED] dark:bg-[#172820] border-2 border-[#B8D8C6] dark:border-[#2E4D3E] px-3.5 py-3 shadow-sm">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-[14px] bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] flex items-center justify-center shrink-0">
+                    <Download size={19} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0C2419] dark:text-[#ECF7F1] leading-tight truncate">Telefona Uygulama Olarak Ekle</div>
+                    <div className="text-xs font-semibold text-[#2E5443] dark:text-[#A9CBB9] leading-tight mt-0.5 truncate">Tek dokunuşla ana ekrandan hızlı açın</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (installPrompt) {
+                        installPrompt.prompt();
+                        const choice = await installPrompt.userChoice;
+                        if (choice?.outcome === 'accepted') setIsStandalone(true);
+                        setInstallPrompt(null);
+                      } else {
+                        setShowInstallTip((v) => !v);
+                      }
+                    }}
+                    className="m3-pill-press min-h-[40px] px-3.5 rounded-full bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] text-xs font-extrabold"
+                  >
+                    İndir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHideInstallBanner(true)}
+                    aria-label="Kurulum kartını kapat"
+                    className="m3-pill-press w-9 h-9 rounded-full bg-[#FFFFFF] dark:bg-[#1E3128] border border-[#C0D6C9] dark:border-[#345042] flex items-center justify-center text-[#1B3A2C] dark:text-[#D5EAE0]"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+              {showInstallTip && (
+                <p className="mt-2.5 pt-2 border-t border-[#CBE2D5] dark:border-[#2C483A] text-xs font-bold text-[#1A4331] dark:text-[#BDE0CE]">
+                  Tarayıcı menüsünden 'Ana Ekrana Ekle' seçeneğine dokunun.
+                </p>
+              )}
+            </div>
+          )}
           <div
             role="group"
             aria-label="Tarih Seçici"
