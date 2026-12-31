@@ -18,52 +18,68 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   counts,
 }) => {
   return (
-    <div className="sticky top-16 z-30 px-3 py-2.5 animate-m3-pop">
-      <div className="rounded-[24px] bg-white/88 dark:bg-[#14201B]/88 backdrop-blur-2xl border border-emerald-950/10 dark:border-emerald-200/10 shadow-[0_10px_30px_rgba(0,0,0,0.12)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.45)] px-2.5 py-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <div className="flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0">
-            <MapPin size={13} />
-          </div>
-          <button
-            type="button"
-            onClick={() => onCitySelect('TÜMÜ')}
-            className={`m3-pill-press whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 border ${
-              selectedCity === 'TÜMÜ'
-                ? 'bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] border-transparent shadow-[0_6px_18px_rgba(16,185,129,0.38)]'
-                : 'bg-emerald-950/5 dark:bg-[#1E2E27] text-emerald-950/75 dark:text-[#B9CFC3] border-emerald-950/10 dark:border-emerald-200/10'
-            }`}
-          >
-            <span>Tümü</span>
-            {counts && (
-              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${selectedCity === 'TÜMÜ' ? 'bg-black/15 dark:bg-[#003824]/20' : 'bg-emerald-950/10 dark:bg-white/10'}`}>
-                {counts.total}
-              </span>
-            )}
-          </button>
-          {cities.map((city) => {
-            const isActive = selectedCity === city;
-            return (
-              <button
-                key={city}
-                type="button"
-                onClick={() => onCitySelect(city)}
-                className={`m3-pill-press whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 border ${
-                  isActive
-                    ? 'bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#003824] border-transparent shadow-[0_6px_18px_rgba(16,185,129,0.38)]'
-                    : 'bg-emerald-950/5 dark:bg-[#1E2E27] text-emerald-950/75 dark:text-[#B9CFC3] border-emerald-950/10 dark:border-emerald-200/10'
-                }`}
-              >
-                <span>{city}</span>
-                {counts?.byCity[city] !== undefined && (
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${isActive ? 'bg-black/15 dark:bg-[#003824]/20' : 'bg-emerald-950/10 dark:bg-white/10'}`}>
-                    {counts.byCity[city]}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+    <section
+      aria-label="Hipodrom Filtresi"
+      className="rounded-[28px] bg-[#FFFFFF] dark:bg-[#19221E] border-2 border-[#D4DFD8] dark:border-[#2C3D35] p-3.5 shadow-sm animate-m3-pop"
+    >
+      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#2F4F40] dark:text-[#A9C7B7] px-1 mb-2.5">
+        <MapPin size={15} className="text-[#0B6B46] dark:text-[#66E3AA]" />
+        <span>Hipodrom Seçin</span>
       </div>
-    </div>
+
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <button
+          type="button"
+          onClick={() => onCitySelect('TÜMÜ')}
+          className={`m3-pill-press shrink-0 min-h-[50px] px-4 py-2.5 rounded-full text-sm font-extrabold flex items-center gap-2 border-2 ${
+            selectedCity === 'TÜMÜ'
+              ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-[#0B6B46] dark:border-[#66E3AA] shadow-md'
+              : 'bg-[#F0F4F1] dark:bg-[#222F29] text-[#14261E] dark:text-[#E5F2EB] border-[#D4DFD8] dark:border-[#34483F]'
+          }`}
+        >
+          <span>Tümü</span>
+          {counts && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-mono font-extrabold ${
+                selectedCity === 'TÜMÜ'
+                  ? 'bg-black/20 dark:bg-[#052919]/20'
+                  : 'bg-[#DCE8E0] dark:bg-[#31443B]'
+              }`}
+            >
+              {counts.total}
+            </span>
+          )}
+        </button>
+
+        {cities.map((city) => {
+          const isActive = selectedCity === city;
+          return (
+            <button
+              key={city}
+              type="button"
+              onClick={() => onCitySelect(city)}
+              className={`m3-pill-press shrink-0 min-h-[50px] px-4 py-2.5 rounded-full text-sm font-extrabold flex items-center gap-2 border-2 ${
+                isActive
+                  ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-[#0B6B46] dark:border-[#66E3AA] shadow-md'
+                  : 'bg-[#F0F4F1] dark:bg-[#222F29] text-[#14261E] dark:text-[#E5F2EB] border-[#D4DFD8] dark:border-[#34483F]'
+              }`}
+            >
+              <span>{city}</span>
+              {counts?.byCity[city] !== undefined && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-xs font-mono font-extrabold ${
+                    isActive
+                      ? 'bg-black/20 dark:bg-[#052919]/20'
+                      : 'bg-[#DCE8E0] dark:bg-[#31443B]'
+                  }`}
+                >
+                  {counts.byCity[city]}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 };
