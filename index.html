@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0B1310" />
     <meta name="description" content="TJK AI — Yapay zeka destekli günlük at yarışı bülteni, canlı sonuç analizi ve dinamik sistem kuponu." />
-    <title>TJK AI — Günlük At Yarışı Bülteni &amp; Analiz</title>
+    <title>TJK AI — Canlı Tahmin, Sonuç &amp; Tutma Oranları</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -29,62 +29,145 @@
       };
     </script>
     <style>
-      :root { --m3-spring: cubic-bezier(0.34, 1.56, 0.64, 1); --m3-emphasized: cubic-bezier(0.2, 0, 0, 1); }
-      html { scroll-behavior: smooth; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-      body { margin: 0; padding: 0; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
-      .no-scrollbar::-webkit-scrollbar { display: none; }
-      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      :root {
+        --m3-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+        --m3-emphasized: cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      html {
+        scroll-behavior: smooth;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        font-size: 16px;
+        transition: font-size 0.25s var(--m3-emphasized);
+      }
+
+      /* 65+ Büyük Yazı Modu (A+) */
+      html.large-text {
+        font-size: 19px;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+        -webkit-font-smoothing: antialiased;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+
       @keyframes m3EnterUp {
-        0% { opacity: 0; transform: translateY(34px) scale(0.93); filter: blur(6px); }
-        70% { opacity: 1; filter: blur(0); }
-        100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        0% {
+          opacity: 0;
+          transform: translateY(24px) scale(0.96);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
       }
+
       @keyframes m3PopIn {
-        0% { opacity: 0; transform: scale(0.82) translateY(14px); }
-        65% { opacity: 1; transform: scale(1.03) translateY(-2px); }
-        100% { opacity: 1; transform: scale(1) translateY(0); }
+        0% {
+          opacity: 0;
+          transform: scale(0.88) translateY(10px);
+        }
+        65% {
+          opacity: 1;
+          transform: scale(1.025) translateY(-1px);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+        }
       }
-      @keyframes m3BlobFloat {
-        0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); border-radius: 42% 58% 64% 36% / 48% 36% 64% 52%; }
-        33% { transform: translate3d(42px, -34px, 0) scale(1.12) rotate(10deg); border-radius: 58% 42% 38% 62% / 40% 58% 42% 60%; }
-        66% { transform: translate3d(-32px, 28px, 0) scale(0.94) rotate(-8deg); border-radius: 46% 54% 58% 42% / 58% 44% 56% 42%; }
+
+      @keyframes m3BarGrow {
+        0% {
+          transform: scaleX(0);
+        }
+        100% {
+          transform: scaleX(1);
+        }
       }
-      @keyframes m3BlobReverse {
-        0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-        50% { transform: translate3d(-48px, 36px, 0) scale(1.16) rotate(-14deg); }
-      }
-      @keyframes m3ShimmerSweep {
-        0% { transform: translateX(-140%) skewX(-18deg); }
-        100% { transform: translateX(240%) skewX(-18deg); }
-      }
+
       @keyframes m3RadarPing {
-        0% { transform: scale(0.65); opacity: 0.85; }
-        100% { transform: scale(2.15); opacity: 0; }
+        0% {
+          transform: scale(0.7);
+          opacity: 0.85;
+        }
+        100% {
+          transform: scale(2.05);
+          opacity: 0;
+        }
       }
+
       @keyframes m3MorphSquircle {
-        0%, 100% { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; transform: rotate(0deg) scale(1); }
-        50% { border-radius: 68% 32% 36% 64% / 64% 58% 42% 36%; transform: rotate(180deg) scale(1.08); }
+        0%, 100% {
+          border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%;
+          transform: rotate(0deg) scale(1);
+        }
+        50% {
+          border-radius: 66% 34% 38% 62% / 62% 56% 44% 38%;
+          transform: rotate(180deg) scale(1.07);
+        }
       }
-      @keyframes m3BarGrow { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-      @keyframes m3FloatSlow { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
-      .animate-m3-enter { animation: m3EnterUp 0.65s var(--m3-spring) both; }
-      .animate-m3-pop { animation: m3PopIn 0.52s var(--m3-spring) both; }
-      .animate-m3-blob { animation: m3BlobFloat 15s ease-in-out infinite; }
-      .animate-m3-blob-reverse { animation: m3BlobReverse 19s ease-in-out infinite; }
-      .animate-m3-radar { animation: m3RadarPing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite; }
-      .animate-m3-morph { animation: m3MorphSquircle 5s ease-in-out infinite; }
-      .animate-m3-float { animation: m3FloatSlow 4.2s ease-in-out infinite; }
-      .animate-m3-bar { transform-origin: left center; animation: m3BarGrow 0.9s var(--m3-spring) both; }
-      .m3-shimmer-btn { position: relative; overflow: hidden; }
-      .m3-shimmer-btn::after { content: ''; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.36), transparent); animation: m3ShimmerSweep 2.8s ease-in-out infinite; pointer-events: none; }
-      .m3-card-lift { transition: transform 0.42s var(--m3-spring), box-shadow 0.42s var(--m3-emphasized), border-color 0.3s ease, background-color 0.3s ease; }
-      .m3-card-lift:hover { transform: translateY(-6px) scale(1.012); }
-      .m3-pill-press { transition: transform 0.34s var(--m3-spring), box-shadow 0.32s var(--m3-emphasized), background-color 0.25s ease, color 0.25s ease; }
-      .m3-pill-press:hover { transform: translateY(-2px) scale(1.04); }
-      .m3-pill-press:active { transform: scale(0.93); }
+
+      .animate-m3-enter {
+        animation: m3EnterUp 0.48s var(--m3-spring) both;
+      }
+
+      .animate-m3-pop {
+        animation: m3PopIn 0.44s var(--m3-spring) both;
+      }
+
+      .animate-m3-bar {
+        transform-origin: left center;
+        animation: m3BarGrow 0.75s var(--m3-spring) both;
+      }
+
+      .animate-m3-radar {
+        animation: m3RadarPing 2.1s cubic-bezier(0, 0, 0.2, 1) infinite;
+      }
+
+      .animate-m3-morph {
+        animation: m3MorphSquircle 4.8s ease-in-out infinite;
+      }
+
+      .m3-card-lift {
+        transition:
+          transform 0.36s var(--m3-spring),
+          box-shadow 0.32s var(--m3-emphasized),
+          border-color 0.25s ease,
+          background-color 0.25s ease;
+      }
+
+      .m3-card-lift:active {
+        transform: scale(0.985);
+      }
+
+      .m3-pill-press {
+        transition:
+          transform 0.32s var(--m3-spring),
+          border-radius 0.28s var(--m3-spring),
+          background-color 0.22s ease,
+          color 0.22s ease,
+          box-shadow 0.25s ease;
+      }
+
+      .m3-pill-press:active {
+        transform: scale(0.93);
+        border-radius: 16px !important;
+      }
     </style>
   </head>
-  <body class="bg-[#0B1310] text-[#E2EFE8] dark:bg-[#0B1310] dark:text-[#E2EFE8] transition-colors duration-500">
+  <body class="bg-[#F6F5EE] text-[#111A16] dark:bg-[#0F1412] dark:text-[#F0F7F3] transition-colors duration-300">
     <div id="root"></div>
     <script type="module" src="./index.tsx"></script>
   </body>
