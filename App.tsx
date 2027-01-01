@@ -9,6 +9,8 @@ import { TerminalLog } from './components/TerminalLog';
 import { RaceGroup, getStrengthMeta, simplifyReason } from './components/RaceGroup';
 import { CouponCard, CouponOption, CouponTypeId } from './components/CouponCard';
 import { FilterBar } from './components/FilterBar';
+import { OnboardingGuide } from './components/OnboardingGuide';
+import { SettingsModal, DesignStyleId } from './components/SettingsModal';
 import {
   RefreshCw,
   AlertTriangle,
@@ -26,6 +28,7 @@ import {
   ArrowRight,
   Download,
   X,
+  Settings,
 } from 'lucide-react';
 
 type MobileTab = 'SONUCLAR' | 'TAKVIM' | 'ATLAR' | 'TAHMIN';
@@ -72,6 +75,41 @@ const App: React.FC = () => {
       return false;
     }
   });
+
+  const [designStyle, setDesignStyle] = useState<DesignStyleId>(() => {
+    try {
+      const s = localStorage.getItem('tjk_ai_design_style') as DesignStyleId;
+      return s === 'paper' || s === 'swiss' || s === 'club' ? s : 'paper';
+    } catch {
+      return 'paper';
+    }
+  });
+  const [showSettings, setShowSettings] = useState(false);
+  const [showGuide, setShowGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tjk_ai_seen_guide_v1') !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-style', designStyle);
+    try {
+      localStorage.setItem('tjk_ai_design_style', designStyle);
+    } catch {
+      // ignore
+    }
+  }, [designStyle]);
+
+  const handleCloseGuide = () => {
+    setShowGuide(false);
+    try {
+      localStorage.setItem('tjk_ai_seen_guide_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -465,9 +503,9 @@ const App: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#ECEBE3] dark:bg-[#090D0B] flex justify-center">
-      <div className="w-full max-w-[440px] min-h-screen bg-[#F6F5EE] dark:bg-[#0F1412] text-[#111A16] dark:text-[#F0F7F3] flex flex-col relative shadow-2xl border-x border-[#D8E1DB] dark:border-[#1E2A25]">
-        <header className="sticky top-0 z-40 bg-[#F6F5EE] dark:bg-[#0F1412] border-b-2 border-[#DCE5DF] dark:border-[#22302A] px-3.5 py-3">
+       <div className="min-h-screen theme-outer flex justify-center">
+      <div className="w-full max-w-[440px] min-h-screen theme-page flex flex-col relative shadow-2xl border-x border-black/10 dark:border-white/10">
+        <header className="sticky top-0 z-40 theme-page border-b-2 border-[var(--border-card)] px-3.5 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-11 h-11 rounded-[16px] bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] flex items-center justify-center shrink-0 shadow-sm">
@@ -507,13 +545,14 @@ const App: React.FC = () => {
                 A+
               </button>
 
-              <button
+                      <button
                 type="button"
-                onClick={() => setIsDark((d) => !d)}
-                aria-label="Açık veya Koyu Tema Değiştir"
-                className="m3-pill-press w-11 h-11 rounded-full bg-[#FFFFFF] dark:bg-[#1B2621] border-2 border-[#C8D8CE] dark:border-[#31443B] flex items-center justify-center text-[#1B3A2C] dark:text-[#FDE68A]"
+                onClick={() => setShowSettings(true)}
+                aria-label="Görünüm ve Ayarlar"
+                title="Görünüm ve Ayarlar"
+                className="m3-pill-press w-11 h-11 rounded-full bg-[#FFFFFF] dark:bg-[#1B2621] border-2 border-[#C8D8CE] dark:border-[#31443B] flex items-center justify-center text-[#1B3A2C] dark:text-[#E5F2EB]"
               >
-                {isDark ? <Sun size={19} /> : <Moon size={19} />}
+                <Settings size={19} />
               </button>
 
               <button
@@ -940,7 +979,7 @@ const App: React.FC = () => {
 
               {activeTab === 'TAHMIN' && (
                 <div className="space-y-4">
-                  {renderAccuracyCard(true)}
+       
 
                   <FilterBar
                     cities={availableCities}
@@ -956,6 +995,20 @@ const App: React.FC = () => {
                       selectedType={selectedCouponType}
                       onSelectType={setSelectedCouponType}
                     />
+                  )}
+                  {accuracyStats.finishedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('SONUCLAR')}
+                      className="m3-pill-press w-full theme-card px-4 py-3 text-sm font-extrabold flex items-center justify-between gap-2 shadow-sm"
+                    >
+                      <span>
+                        Bugün Tutma: {accuracyStats.top3Count}/{accuracyStats.finishedCount} (%{accuracyStats.top3Pct})
+                      </span>
+                      <span className="text-xs font-black opacity-80">
+                        Sonuçlara Git →
+                      </span>
+                    </button>
                   )}
 
                   <div className="flex items-center justify-between px-1 pt-1">
@@ -981,7 +1034,7 @@ const App: React.FC = () => {
 
         <nav
           aria-label="Ana Menü"
-          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] z-50 bg-[#FFFFFF] dark:bg-[#141D19] border-t-2 border-[#D2DFD7] dark:border-[#273830] px-2 pt-2 pb-3 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] z-50 theme-page border-t-2 border-[var(--border-card)] px-2 pt-2 pb-3 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]"
         >
           <div className="grid grid-cols-4 gap-1.5">
             {(
@@ -1007,7 +1060,7 @@ const App: React.FC = () => {
                   <div
                     className={`w-14 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
                       isActive
-                        ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] scale-105'
+                       ? 'theme-accent scale-105'
                         : 'bg-transparent text-[#3A5447] dark:text-[#98BCAE]'
                     }`}
                   >
@@ -1027,6 +1080,20 @@ const App: React.FC = () => {
             })}
           </div>
         </nav>
+
+        {showGuide && <OnboardingGuide onClose={handleCloseGuide} />}
+        {showSettings && (
+          <SettingsModal
+            designStyle={designStyle}
+            onSelectStyle={setDesignStyle}
+            largeText={largeText}
+            onToggleLargeText={() => setLargeText((v) => !v)}
+            isDark={isDark}
+            onToggleDark={() => setIsDark((d) => !d)}
+            onOpenGuide={() => setShowGuide(true)}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
       </div>
     </div>
   );
