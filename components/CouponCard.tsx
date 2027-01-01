@@ -1,115 +1,114 @@
 import React, { useState } from 'react';
-import { Ticket, Copy, Check } from 'lucide-react';
-
-export type CouponTypeId =
-  | 'ALTILI'
-  | 'BESLI'
-  | 'DORTLU'
-  | 'UCLU'
-  | 'CIFTE'
-  | 'YEDILI_PLASE';
+import { Copy, Check } from 'lucide-react';
 
 export interface CouponOption {
-  id: CouponTypeId;
+  id: string;
+  label: string;
   shortLabel: string;
-  fullName: string;
-  legs: number[][];
-  legRaceNos: number[];
   unitPrice: number;
-  hint: string;
+  legs: {
+    legNo: number;
+    raceNo: number;
+    horses: number[];
+    topHorseName?: string;
+    isBanko: boolean;
+  }[];
 }
 
 interface CouponCardProps {
   city: string;
   options: CouponOption[];
-  selectedType: CouponTypeId;
-  onSelectType: (id: CouponTypeId) => void;
+  selectedOptionId: string;
+  onSelectOption: (id: string) => void;
 }
 
 export const CouponCard: React.FC<CouponCardProps> = ({
   city,
   options,
-  selectedType,
-  onSelectType,
+  selectedOptionId,
+  onSelectOption,
 }) => {
   const [copied, setCopied] = useState(false);
 
-  const active = options.find((o) => o.id === selectedType) || options[0];
-  if (!active) return null;
+  const active = options.find((o) => o.id === selectedOptionId) || options[0];
+  if (!active || active.legs.length === 0) return null;
 
   const combinationCount = active.legs.reduce(
-    (acc, leg) => acc * (leg.length || 1),
+    (acc, leg) => acc * (leg.horses.length || 1),
     1
   );
   const totalCostFormatted = (combinationCount * active.unitPrice)
     .toFixed(2)
     .replace('.', ',');
-  const unitPriceFormatted = active.unitPrice.toFixed(2).replace('.', ',');
+
+  const heroLeg = active.legs.find((l) => l.isBanko) || active.legs[0];
+  const heroHorseNo = heroLeg.horses[0];
 
   const handleCopyCoupon = async () => {
     const formatted = active.legs
       .map(
-        (leg, idx) =>
-          `${idx + 1}. Ayak (${active.legRaceNos[idx]}. Koşu): ${leg.join('-')}`
+        (leg) =>
+          `${leg.legNo}. Ayak (${leg.raceNo}. Koşu): ${leg.horses.join('-')}${
+            leg.isBanko ? ' TEK' : ''
+          }`
       )
       .join('\n');
-    const text = `TJK AI Hazır Kupon (${city} · ${active.fullName})\n${formatted}\nToplam: ${totalCostFormatted} TL (${combinationCount} kombinasyon)`;
+    const text = `TJK AI · ${city} ${active.label}\n${formatted}\nToplam: ${totalCostFormatted} TL (${combinationCount} kombinasyon)`;
 
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2400);
     } catch {
-      // Kopyalama izin verilmezse yoksay
+      // Kopyalama desteklenmiyorsa yoksay
     }
   };
 
   return (
     <section
-      aria-label="Tek Bakışta Oynanacak Kupon"
-      className="m3-card-lift animate-m3-enter theme-coupon p-4 shadow-md space-y-3.5"
+      aria-label="Hazır Kupon"
+      className="glass-card-elevated animate-enter rounded-[24px] p-6 space-y-6"
     >
-      {/* Üst Başlık ve Tutar */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-xs font-black uppercase tracking-wider opacity-80">
-            TEK BAKIŞTA NE OYNANMALI?
-          </div>
-          <h2 className="text-xl font-black theme-heading flex items-center gap-2 mt-0.5 leading-tight">
-            <Ticket className="shrink-0" size={22} />
-            <span className="truncate">
-              {city} · {active.fullName}
-            </span>
-          </h2>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="type-meta font-semibold uppercase tracking-widest text-accent">
+            {city} · {active.label}
+          </span>
+          <span className="type-meta font-mono font-semibold text-muted">
+            {totalCostFormatted} TL
+          </span>
         </div>
 
-        <div className="shrink-0 rounded-[16px] bg-white/95 dark:bg-black/35 text-[#111A16] dark:text-[#F2FBF6] border-2 border-current/20 px-3 py-1.5 text-right">
-          <div className="text-lg font-black font-mono leading-none">
-            {totalCostFormatted} TL
-          </div>
-          <div className="text-[11px] font-bold opacity-80 mt-0.5">
-            {combinationCount} Komb.
+        <div className="flex items-baseline justify-between gap-4">
+          <div className="flex items-baseline gap-4 min-w-0">
+            <span className="type-hero font-extrabold font-mono text-primary shrink-0">
+              #{heroHorseNo}
+            </span>
+            <div className="min-w-0">
+              <div className="type-title font-bold text-primary truncate">
+                {heroLeg.topHorseName || `${heroLeg.raceNo}. Koşu`}
+              </div>
+              <div className="type-meta font-medium text-muted">
+                {heroLeg.isBanko
+                  ? `${heroLeg.legNo}. Ayak · ${heroLeg.raceNo}. Koşu · Banko Tek`
+                  : `${heroLeg.legNo}. Ayak · ${heroLeg.raceNo}. Koşu · Öne Çıkan`}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Kupon Türü Seçici */}
-      <div>
-        <div className="text-xs font-extrabold opacity-80 mb-1.5">
-          Kupon Türünü Seçin:
-        </div>
-        <div className="grid grid-cols-3 gap-2">
+      {options.length > 1 && (
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {options.map((opt) => {
             const isSelected = opt.id === active.id;
             return (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => onSelectType(opt.id)}
-                className={`m3-pill-press min-h-[48px] px-2 py-2 rounded-[16px] text-sm font-extrabold border-2 ${
-                  isSelected
-                    ? 'theme-accent border-transparent shadow-sm'
-                    : 'bg-white/90 dark:bg-white/10 text-[#111A16] dark:text-[#F2FBF6] border-black/15 dark:border-white/20'
+                onClick={() => onSelectOption(opt.id)}
+                className={`shrink-0 h-10 px-4 rounded-full type-meta font-semibold ${
+                  isSelected ? 'glass-pill-active' : 'glass-pill'
                 }`}
               >
                 {opt.shortLabel}
@@ -117,65 +116,65 @@ export const CouponCard: React.FC<CouponCardProps> = ({
             );
           })}
         </div>
-      </div>
+      )}
 
-      {/* Tek Bakışta Ayak Listesi (Satır Satır, Çok Net) */}
       <div className="space-y-2">
-        {active.legs.map((leg, index) => {
-          const isBankoLeg = leg.length === 1;
-          const raceNo = active.legRaceNos[index];
-          return (
-            <div
-              key={`${active.id}-${index}`}
-              className={`rounded-[20px] px-3.5 py-2.5 flex items-center justify-between gap-2 ${
-                isBankoLeg
-                  ? 'bg-white dark:bg-[#0D2119] text-[#111A16] dark:text-[#F2FBF6] border-2 border-[var(--banko-bg)]'
-                  : 'bg-white/90 dark:bg-white/10 text-[#111A16] dark:text-[#F2FBF6] border border-black/15 dark:border-white/15'
-              }`}
-            >
-              <div className="min-w-0">
-                <span className="text-sm font-black">
-                  {index + 1}. Ayak
-                </span>
-                {raceNo ? (
-                  <span className="ml-1.5 text-xs font-bold opacity-75">
-                    ({raceNo}. Koşu)
-                  </span>
-                ) : null}
-              </div>
+        {active.legs.map((leg) => (
+          <div
+            key={leg.legNo}
+            className="flex items-center justify-between gap-4 px-4 py-2 min-h-[48px] rounded-[16px]"
+            style={{
+              background: leg.isBanko ? 'var(--accent-bg)' : 'var(--glass-inset)',
+              border: `1px solid ${
+                leg.isBanko ? 'var(--accent-border)' : 'var(--glass-border)'
+              }`,
+            }}
+          >
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="type-meta font-bold text-muted font-mono">
+                {leg.legNo}. AYAK
+              </span>
+              <span className="type-meta font-normal text-subtle">
+                {leg.raceNo}. Koşu
+              </span>
+            </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {leg.horses.map((horseNo) => (
                 <span
-                  className={`font-mono font-black tracking-wide swiss-big-num ${
-                    isBankoLeg ? 'text-xl' : 'text-lg'
+                  key={horseNo}
+                  className={`font-mono font-extrabold ${
+                    leg.isBanko
+                      ? 'type-title text-accent'
+                      : 'type-body text-primary'
                   }`}
                 >
-                  {leg.join(' - ')}
+                  {horseNo}
                 </span>
-                {isBankoLeg && (
-                  <span className="theme-banko px-2.5 py-1 rounded-full text-xs font-black">
-                    TEK
-                  </span>
-                )}
-              </div>
+              ))}
+              {leg.isBanko && (
+                <span className="type-meta font-bold text-accent uppercase tracking-wider">
+                  TEK
+                </span>
+              )}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
 
-      {/* Alt Bilgi ve Tam Genişlikte Büyük Kopyala Butonu */}
-      <div className="pt-2 space-y-2.5">
-        <p className="text-xs font-bold opacity-80 text-center">
-          Birim {unitPriceFormatted} TL · {active.hint}
-        </p>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between type-meta font-medium text-muted">
+          <span>{combinationCount} kombinasyon</span>
+          <span>Birim {active.unitPrice.toFixed(2).replace('.', ',')} TL</span>
+        </div>
 
         <button
           type="button"
           onClick={handleCopyCoupon}
-          className="m3-pill-press theme-accent w-full min-h-[56px] px-5 py-3.5 rounded-full text-base font-black flex items-center justify-center gap-2.5 shadow-md"
+          className="glass-cta w-full h-12 px-4 rounded-[16px] type-body font-bold flex items-center justify-center gap-2"
         >
-          {copied ? <Check size={20} /> : <Copy size={20} />}
-          <span>{copied ? 'Kupon Kopyalandı!' : 'Kuponu Kopyala'}</span>
+          {copied ? <Check size={18} /> : <Copy size={18} />}
+          <span>{copied ? 'Kupon Kopyalandı' : 'Kuponu Kopyala'}</span>
         </button>
       </div>
     </section>
