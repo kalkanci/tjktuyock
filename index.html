@@ -171,9 +171,160 @@
         transform: scale(0.93);
         border-radius: 16px !important;
       }
+
+      /* === 1) KLASİK KAĞIT BÜLTEN (paper) === */
+      :root,
+      html[data-style='paper'] {
+        --bg-outer: #ece5d5;
+        --bg-page: #faf6ee;
+        --bg-card: #fffdf8;
+        --bg-soft: #f2ecde;
+        --text-main: #141412;
+        --text-muted: #4a453b;
+        --border-card: #c9bfa8;
+        --accent-bg: #0f5132;
+        --accent-fg: #ffffff;
+        --accent-soft: #e6f2ec;
+        --banko-bg: #9b1c1c;
+        --banko-fg: #ffffff;
+        --coupon-bg: #fffdf8;
+        --coupon-border: #0f5132;
+        --coupon-style: dashed;
+        --radius-card: 14px;
+        --radius-btn: 12px;
+        --font-heading: Georgia, 'Times New Roman', serif;
+      }
+      html.dark[data-style='paper'] {
+        --bg-outer: #0d0c0a;
+        --bg-page: #161410;
+        --bg-card: #1f1c17;
+        --bg-soft: #29251e;
+        --text-main: #f6f1e7;
+        --text-muted: #c2b9a7;
+        --border-card: #423c31;
+        --accent-bg: #34d399;
+        --accent-fg: #06281b;
+        --accent-soft: #173328;
+        --banko-bg: #f87171;
+        --banko-fg: #3b0808;
+        --coupon-bg: #1f1c17;
+        --coupon-border: #34d399;
+      }
+
+      /* === 2) İSVİÇRE DEV RAKAM (swiss) === */
+      html[data-style='swiss'] {
+        --bg-outer: #e5e5e5;
+        --bg-page: #ffffff;
+        --bg-card: #ffffff;
+        --bg-soft: #f3f3f3;
+        --text-main: #0a0a0a;
+        --text-muted: #333333;
+        --border-card: #111111;
+        --accent-bg: #00875a;
+        --accent-fg: #ffffff;
+        --accent-soft: #e3f7ef;
+        --banko-bg: #00875a;
+        --banko-fg: #ffffff;
+        --coupon-bg: #ffffff;
+        --coupon-border: #0a0a0a;
+        --coupon-style: solid;
+        --radius-card: 10px;
+        --radius-btn: 8px;
+        --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
+      }
+      html.dark[data-style='swiss'] {
+        --bg-outer: #000000;
+        --bg-page: #080808;
+        --bg-card: #121212;
+        --bg-soft: #1c1c1c;
+        --text-main: #ffffff;
+        --text-muted: #d4d4d4;
+        --border-card: #e5e5e5;
+        --accent-bg: #22c55e;
+        --accent-fg: #041f0e;
+        --accent-soft: #0f2e1c;
+        --banko-bg: #22c55e;
+        --banko-fg: #041f0e;
+        --coupon-bg: #121212;
+        --coupon-border: #ffffff;
+      }
+
+      /* === 3) SICAK KREM & GECE LACİVERTİ (club) === */
+      html[data-style='club'] {
+        --bg-outer: #e6dfd2;
+        --bg-page: #f5f1e8;
+        --bg-card: #ffffff;
+        --bg-soft: #ede7da;
+        --text-main: #132238;
+        --text-muted: #45566e;
+        --border-card: #d8cebc;
+        --accent-bg: #132238;
+        --accent-fg: #f8e3b4;
+        --accent-soft: #e8eef6;
+        --banko-bg: #c68b2c;
+        --banko-fg: #ffffff;
+        --coupon-bg: #132238;
+        --coupon-border: #c68b2c;
+        --coupon-style: solid;
+        --radius-card: 28px;
+        --radius-btn: 9999px;
+        --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
+      }
+      html.dark[data-style='club'] {
+        --bg-outer: #070d16;
+        --bg-page: #0b1320;
+        --bg-card: #132035;
+        --bg-soft: #1b2c47;
+        --text-main: #f4efe6;
+        --text-muted: #b4c2d6;
+        --border-card: #293e5e;
+        --accent-bg: #e3af54;
+        --accent-fg: #132238;
+        --accent-soft: #1d314f;
+        --banko-bg: #e3af54;
+        --banko-fg: #132238;
+        --coupon-bg: #132035;
+        --coupon-border: #e3af54;
+      }
+
+      .theme-outer { background-color: var(--bg-outer); }
+      .theme-page { background-color: var(--bg-page); color: var(--text-main); }
+      .theme-card {
+        background-color: var(--bg-card);
+        color: var(--text-main);
+        border: 2px solid var(--border-card);
+        border-radius: var(--radius-card);
+      }
+      .theme-soft {
+        background-color: var(--bg-soft);
+        color: var(--text-main);
+        border-radius: var(--radius-btn);
+      }
+      .theme-accent {
+        background-color: var(--accent-bg);
+        color: var(--accent-fg);
+      }
+      .theme-banko {
+        background-color: var(--banko-bg);
+        color: var(--banko-fg);
+      }
+      .theme-muted { color: var(--text-muted); }
+      .theme-heading { font-family: var(--font-heading); }
+      .theme-coupon {
+        background-color: var(--coupon-bg);
+        border: 2px var(--coupon-style) var(--coupon-border);
+        border-radius: var(--radius-card);
+      }
+      html[data-style='club']:not(.dark) .theme-coupon {
+        color: #f8f4ec;
+      }
+      html[data-style='swiss'] .swiss-big-num {
+        font-size: 1.45rem;
+        letter-spacing: 0.04em;
+      }
     </style>
   </head>
-  <body class="bg-[#F6F5EE] text-[#111A16] dark:bg-[#0F1412] dark:text-[#F0F7F3] transition-colors duration-300">
+  <body class="theme-page transition-colors duration-300">
     <div id="root"></div>
     <script type="module" src="./index.tsx"></script>
     <script>
