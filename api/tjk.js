@@ -1,13 +1,17 @@
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
+  
 
   try {
     const nowTR = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Istanbul' }));
     const y = nowTR.getFullYear();
     const m = String(nowTR.getMonth() + 1).padStart(2, '0');
     const d = String(nowTR.getDate()).padStart(2, '0');
-    const dateParam = (req.query && req.query.date) || `${y}${m}${d}`;
+    const todayTR = `${y}${m}${d}`;
+    const dateParam = (req.query && req.query.date) || todayTR;
+    const isFresh = Boolean(req.query && (req.query._t || req.query.fresh));
+    const cacheControl = isFresh ? 'no-store, max-age=0' : dateParam < todayTR ? 's-maxage=1800, stale-while-revalidate=3600' : 's-maxage=20, stale-while-revalidate=40';
+    res.setHeader('Cache-Control', cacheControl);
 
     const host = ['ebayi', 'tjk', 'org'].join('.');
     const origin = `https://${host}`;
@@ -212,12 +216,12 @@ export default async function handler(req, res) {
         let status = 'PENDING';
         if (isFinished) {
           status = 'FINISHED';
-        } else {
+        } else if (dateParam === todayTR) {
           const [hh, mm] = time.split(':').map(Number);
           if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
             const raceMins = hh * 60 + mm;
             const nowMins = nowTR.getHours() * 60 + nowTR.getMinutes();
-            if (nowMins >= raceMins && nowMins <= raceMins + 20) status = 'RUNNING';
+            if (nowMins >= raceMins) status = 'RUNNING';
           }
         }
 
