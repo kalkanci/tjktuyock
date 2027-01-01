@@ -198,6 +198,40 @@ export const RaceGroup: React.FC<RaceGroupProps> = ({ race, index = 0 }) => {
         </div>
       </div>
 
+      {!isFinished && topPick && (
+        <div
+          className={`px-4 py-3 border-b-2 flex items-center justify-between gap-2 ${
+            topPick.is_banko
+              ? 'bg-[#E2F5EB] dark:bg-[#123324] border-[#0B6B46]/30 dark:border-[#66E3AA]/35'
+              : 'bg-[#EFF5FF] dark:bg-[#162742] border-[#1D4ED8]/25 dark:border-[#7DB3FF]/30'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-black uppercase tracking-wider opacity-80">
+              {topPick.is_banko ? 'BU KOŞUDA TEK ÖNERİ (BANKO)' : 'BU KOŞUDA ÖNCE BUNLARI YAZ'}
+            </div>
+            <div className="text-base font-black truncate mt-0.5">
+              {topPick.is_banko
+                ? `#${topPick.horse_no} ${topPick.horse_name}`
+                : race.runners
+                    .slice(0, 3)
+                    .map((r) => `#${r.horse_no}`)
+                    .join(' · ') + ` (${topPick.horse_name} önde)`}
+            </div>
+          </div>
+          <span
+            className={`shrink-0 px-3 py-1 rounded-full text-xs font-black ${
+              topPick.is_banko
+                ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919]'
+                : 'bg-[#1D4ED8] dark:bg-[#7DB3FF] text-white dark:text-[#072047]'
+            }`}
+          >
+            {topPick.is_banko ? 'TEK' : 'ÇOKLU'}
+          </span>
+        </div>
+      )}
+
+      
       {isFinished && race.actual_winner_no !== undefined && (
         <div className="px-4 py-3.5 bg-[#FFFBEB] dark:bg-[#2A2210] border-b-2 border-[#FDE68A] dark:border-[#5C4514] space-y-2">
           <div className="flex items-center gap-2 text-xs font-extrabold text-[#92400E] dark:text-[#FDE68A] uppercase tracking-wide">
