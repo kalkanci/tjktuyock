@@ -67,27 +67,27 @@ export const CouponCard: React.FC<CouponCardProps> = ({
   return (
     <section
       aria-label="Tek Bakışta Oynanacak Kupon"
-      className="m3-card-lift animate-m3-enter rounded-[30px] bg-[#E3F4EA] dark:bg-[#172821] border-2 border-[#0B6B46] dark:border-[#66E3AA] p-4 shadow-md space-y-3.5"
+      className="m3-card-lift animate-m3-enter theme-coupon p-4 shadow-md space-y-3.5"
     >
       {/* Üst Başlık ve Tutar */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-black uppercase tracking-wider text-[#0B6B46] dark:text-[#66E3AA]">
+          <div className="text-xs font-black uppercase tracking-wider opacity-80">
             TEK BAKIŞTA NE OYNANMALI?
           </div>
-          <h2 className="text-xl font-black text-[#0B2318] dark:text-[#F2FBF6] flex items-center gap-2 mt-0.5 leading-tight">
-            <Ticket className="text-[#0B6B46] dark:text-[#66E3AA] shrink-0" size={22} />
+          <h2 className="text-xl font-black theme-heading flex items-center gap-2 mt-0.5 leading-tight">
+            <Ticket className="shrink-0" size={22} />
             <span className="truncate">
               {city} · {active.fullName}
             </span>
           </h2>
         </div>
 
-        <div className="shrink-0 rounded-[18px] bg-[#FFFFFF] dark:bg-[#0E1E17] border-2 border-[#0B6B46]/30 dark:border-[#66E3AA]/40 px-3 py-1.5 text-right">
-          <div className="text-lg font-black font-mono text-[#0B6B46] dark:text-[#66E3AA] leading-none">
+        <div className="shrink-0 rounded-[16px] bg-white/95 dark:bg-black/35 text-[#111A16] dark:text-[#F2FBF6] border-2 border-current/20 px-3 py-1.5 text-right">
+          <div className="text-lg font-black font-mono leading-none">
             {totalCostFormatted} TL
           </div>
-          <div className="text-[11px] font-bold text-[#25523D] dark:text-[#A9CEBC] mt-0.5">
+          <div className="text-[11px] font-bold opacity-80 mt-0.5">
             {combinationCount} Komb.
           </div>
         </div>
@@ -95,7 +95,7 @@ export const CouponCard: React.FC<CouponCardProps> = ({
 
       {/* Kupon Türü Seçici */}
       <div>
-        <div className="text-xs font-extrabold text-[#1E4735] dark:text-[#A9CEBC] mb-1.5">
+        <div className="text-xs font-extrabold opacity-80 mb-1.5">
           Kupon Türünü Seçin:
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -108,8 +108,8 @@ export const CouponCard: React.FC<CouponCardProps> = ({
                 onClick={() => onSelectType(opt.id)}
                 className={`m3-pill-press min-h-[48px] px-2 py-2 rounded-[16px] text-sm font-extrabold border-2 ${
                   isSelected
-                    ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] border-[#0B6B46] dark:border-[#66E3AA] shadow-sm'
-                    : 'bg-[#FFFFFF] dark:bg-[#102019] text-[#112A1F] dark:text-[#DDF1E6] border-[#B6D4C4] dark:border-[#2F4A3E]'
+                    ? 'theme-accent border-transparent shadow-sm'
+                    : 'bg-white/90 dark:bg-white/10 text-[#111A16] dark:text-[#F2FBF6] border-black/15 dark:border-white/20'
                 }`}
               >
                 {opt.shortLabel}
@@ -127,18 +127,18 @@ export const CouponCard: React.FC<CouponCardProps> = ({
           return (
             <div
               key={`${active.id}-${index}`}
-              className={`rounded-[20px] px-3.5 py-2.5 border-2 flex items-center justify-between gap-2 ${
+              className={`rounded-[20px] px-3.5 py-2.5 flex items-center justify-between gap-2 ${
                 isBankoLeg
-                  ? 'bg-[#FFFFFF] dark:bg-[#0D2119] border-[#0B6B46] dark:border-[#66E3AA]'
-                  : 'bg-[#F7FCF9] dark:bg-[#1D3027] border-[#C2DCD0] dark:border-[#324D40]'
+                  ? 'bg-white dark:bg-[#0D2119] text-[#111A16] dark:text-[#F2FBF6] border-2 border-[var(--banko-bg)]'
+                  : 'bg-white/90 dark:bg-white/10 text-[#111A16] dark:text-[#F2FBF6] border border-black/15 dark:border-white/15'
               }`}
             >
               <div className="min-w-0">
-                <span className="text-sm font-black text-[#0B2318] dark:text-[#F2FBF6]">
+                <span className="text-sm font-black">
                   {index + 1}. Ayak
                 </span>
                 {raceNo ? (
-                  <span className="ml-1.5 text-xs font-bold text-[#2F5946] dark:text-[#A8CBB9]">
+                  <span className="ml-1.5 text-xs font-bold opacity-75">
                     ({raceNo}. Koşu)
                   </span>
                 ) : null}
@@ -146,16 +146,14 @@ export const CouponCard: React.FC<CouponCardProps> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 <span
-                  className={`font-mono font-black tracking-wide ${
-                    isBankoLeg
-                      ? 'text-xl text-[#0B6B46] dark:text-[#66E3AA]'
-                      : 'text-lg text-[#0D2118] dark:text-[#F2FBF6]'
+                  className={`font-mono font-black tracking-wide swiss-big-num ${
+                    isBankoLeg ? 'text-xl' : 'text-lg'
                   }`}
                 >
                   {leg.join(' - ')}
                 </span>
                 {isBankoLeg && (
-                  <span className="px-2.5 py-1 rounded-full bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919] text-xs font-black">
+                  <span className="theme-banko px-2.5 py-1 rounded-full text-xs font-black">
                     TEK
                   </span>
                 )}
@@ -167,18 +165,14 @@ export const CouponCard: React.FC<CouponCardProps> = ({
 
       {/* Alt Bilgi ve Tam Genişlikte Büyük Kopyala Butonu */}
       <div className="pt-2 space-y-2.5">
-        <p className="text-xs font-bold text-[#214B38] dark:text-[#B3D6C5] text-center">
+        <p className="text-xs font-bold opacity-80 text-center">
           Birim {unitPriceFormatted} TL · {active.hint}
         </p>
 
         <button
           type="button"
           onClick={handleCopyCoupon}
-          className={`m3-pill-press w-full min-h-[56px] px-5 py-3.5 rounded-full text-base font-black flex items-center justify-center gap-2.5 shadow-md ${
-            copied
-              ? 'bg-[#0B6B46] dark:bg-[#66E3AA] text-white dark:text-[#052919]'
-              : 'bg-[#10261C] dark:bg-[#E7F5EE] text-white dark:text-[#082418]'
-          }`}
+          className="m3-pill-press theme-accent w-full min-h-[56px] px-5 py-3.5 rounded-full text-base font-black flex items-center justify-center gap-2.5 shadow-md"
         >
           {copied ? <Check size={20} /> : <Copy size={20} />}
           <span>{copied ? 'Kupon Kopyalandı!' : 'Kuponu Kopyala'}</span>
