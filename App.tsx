@@ -242,6 +242,7 @@ const App: React.FC = () => {
     } finally {
       if (reqId === fetchSeqRef.current) {
         setIsRunning(false);
+      }
     }
   };
 
