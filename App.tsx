@@ -208,6 +208,7 @@ const App: React.FC = () => {
   const [errorInfo, setErrorInfo] = useState<AppErrorInfo | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const lastFetchTsRef = useRef<number>(0);
+  const fetchSeqRef = useRef<number>(0);
 
   const [selectedCity, setSelectedCity] = useState<string>('TÜMÜ');
   const [selectedCouponId, setSelectedCouponId] = useState<string>('altili');
@@ -215,7 +216,7 @@ const App: React.FC = () => {
   const [horseQuery, setHorseQuery] = useState<string>('');
 
   const handleStartAgent = async (dateStr = selectedDate, forceFresh = false) => {
-    if (isRunning) return;
+    const reqId = ++fetchSeqRef.current;
     setIsRunning(true);
     setErrorInfo(null);
     setLogs([]);
@@ -223,19 +224,24 @@ const App: React.FC = () => {
     try {
       const results = await runAutonomousAgent(
         (log) => {
-          setLogs((prev) => [...prev, log]);
+          if (reqId === fetchSeqRef.current) {
+            setLogs((prev) => [...prev, log]);
+          }  
         },
         dateStr,
         forceFresh
       );
+      if (reqId !== fetchSeqRef.current) return;
       setRaces(results);
       setLastUpdated(getTurkeyTimeFormatted());
       lastFetchTsRef.current = Date.now();
       setNowTrMins(getTurkeyMinutes());
     } catch (err: unknown) {
+      if (reqId !== fetchSeqRef.current) return;
       setErrorInfo(formatGeminiError(err));
     } finally {
-      setIsRunning(false);
+      if (reqId === fetchSeqRef.current) {
+        setIsRunning(false);
     }
   };
 
