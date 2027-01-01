@@ -1,159 +1,134 @@
 import React from 'react';
-import { X, Check, Type, Sun, Moon, HelpCircle, Palette } from 'lucide-react';
+import { X, Check, BookOpen, Type } from 'lucide-react';
 
-export type DesignStyleId = 'paper' | 'swiss' | 'club';
+export type DesignStyle = 'glass' | 'paper' | 'swiss' | 'club';
 
 interface SettingsModalProps {
-  designStyle: DesignStyleId;
-  onSelectStyle: (style: DesignStyleId) => void;
+  isOpen: boolean;
+  onClose: () => void;
+  designStyle: DesignStyle;
+  onChangeStyle: (style: DesignStyle) => void;
   largeText: boolean;
   onToggleLargeText: () => void;
-  isDark: boolean;
-  onToggleDark: () => void;
   onOpenGuide: () => void;
-  onClose: () => void;
 }
 
-const STYLE_OPTIONS: {
-  id: DesignStyleId;
-  name: string;
-  desc: string;
-  swatches: [string, string, string];
-}[] = [
+const STYLES: { id: DesignStyle; name: string; desc: string }[] = [
+  {
+    id: 'glass',
+    name: 'Gece Camı',
+    desc: 'Tam ekran gece pisti, sıcak ışık parıltısı ve buzlu cam katmanlar.',
+  },
   {
     id: 'paper',
-    name: '1. Klasik Kağıt Bülten',
-    desc: 'Alışıldık gazete ve bayi kuponu sıcaklığı, keskin net yazılar.',
-    swatches: ['#FAF6EE', '#0F5132', '#9B1C1C'],
+    name: 'Klasik Kağıt Bülten',
+    desc: 'Gündüz okuması için fildişi kağıt zemini ve yüksek kontrast.',
   },
   {
     id: 'swiss',
-    name: '2. İsviçre Dev Rakam',
-    desc: 'Siyah-beyaz en yüksek kontrast ve gözlüksüz okunan dev rakamlar.',
-    swatches: ['#FFFFFF', '#111111', '#00875A'],
+    name: 'İsviçre Dev Rakam',
+    desc: 'Siyah zemin üzerinde keskin tipografi ve kırmızı vurgu.',
   },
   {
     id: 'club',
-    name: '3. Krem & Gece Laciverti',
-    desc: 'Sakin, ferah ve prestijli lacivert-altın görünüm.',
-    swatches: ['#F5F1E8', '#132238', '#C68B2C'],
+    name: 'Krem & Gece Laciverti',
+    desc: 'Lacivert gece teması ve altın tonlu zarif kulüp görünümü.',
   },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  onClose,
   designStyle,
-  onSelectStyle,
+  onChangeStyle,
   largeText,
   onToggleLargeText,
-  isDark,
-  onToggleDark,
   onOpenGuide,
-  onClose,
 }) => {
+  if (!isOpen) return null;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Görünüm ve Ayarlar"
-      className="fixed inset-0 z-[95] bg-black/70 flex items-end sm:items-center justify-center p-3 animate-m3-pop"
+      aria-label="Ayarlar"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+      style={{
+        background: 'rgba(5, 7, 11, 0.84)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+      }}
+      onClick={onClose}
     >
-      <div className="theme-card w-full max-w-[420px] max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-5">
-        {/* Başlık */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Palette size={22} />
-            <h2 className="theme-heading text-xl font-black">Görünüm &amp; Ayarlar</h2>
-          </div>
+      <div
+        className="glass-card-elevated w-full max-w-[408px] rounded-[24px] p-6 space-y-6 animate-enter max-h-[88vh] overflow-y-auto no-scrollbar"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="type-title font-bold text-primary">Ayarlar</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Ayarları Kapat"
-            className="m3-pill-press theme-soft w-11 h-11 flex items-center justify-center font-bold"
+            className="glass-pill w-12 h-12 rounded-full flex items-center justify-center"
           >
             <X size={20} />
           </button>
         </div>
 
-        {/* 3 Tasarım Dili */}
-        <div className="space-y-2.5">
-          <div className="text-xs font-black uppercase tracking-wider theme-muted">
-            Tasarım Dilini Seçin
+        <div className="space-y-2">
+          <div className="type-meta font-semibold uppercase tracking-widest text-muted">
+            Görünüm Stili
           </div>
-          {STYLE_OPTIONS.map((opt) => {
-            const active = designStyle === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onSelectStyle(opt.id)}
-                className={`m3-pill-press w-full text-left p-4 rounded-[20px] border-2 flex items-start justify-between gap-3 ${
-                  active
-                    ? 'theme-accent border-transparent shadow-md'
-                    : 'theme-soft border-transparent'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="text-base font-black leading-snug">{opt.name}</div>
-                  <p className={`text-xs font-semibold mt-1 leading-relaxed ${active ? 'opacity-90' : 'theme-muted'}`}>
-                    {opt.desc}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-2.5">
-                    {opt.swatches.map((hex, i) => (
-                      <span
-                        key={i}
-                        style={{ backgroundColor: hex }}
-                        className="w-5 h-5 rounded-full border border-black/25"
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                    active ? 'bg-black/20' : 'border-2 border-current opacity-30'
+          <div className="space-y-2">
+            {STYLES.map((style) => {
+              const active = designStyle === style.id;
+              return (
+                <button
+                  key={style.id}
+                  type="button"
+                  onClick={() => onChangeStyle(style.id)}
+                  className={`w-full text-left p-4 rounded-[16px] flex items-center justify-between gap-4 ${
+                    active ? 'glass-pill-active' : 'glass-pill'
                   }`}
                 >
-                  {active && <Check size={16} />}
-                </div>
-              </button>
-            );
-          })}
+                  <div className="space-y-2 min-w-0">
+                    <div className="type-body font-bold text-primary">
+                      {style.name}
+                    </div>
+                    <div className="type-meta font-normal text-muted">
+                      {style.desc}
+                    </div>
+                  </div>
+                  {active && (
+                    <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 glass-cta">
+                      <Check size={16} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Hızlı Okunabilirlik Ayarları */}
-        <div className="space-y-2.5 pt-1">
-          <div className="text-xs font-black uppercase tracking-wider theme-muted">
-            Okuma Kolaylığı
+        <div className="space-y-2">
+          <div className="type-meta font-semibold uppercase tracking-widest text-muted">
+            Okuma ve Yardım
           </div>
 
           <button
             type="button"
             onClick={onToggleLargeText}
-            className="m3-pill-press theme-soft w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3"
+            className={`w-full h-14 px-4 rounded-[16px] flex items-center justify-between gap-4 ${
+              largeText ? 'glass-pill-active' : 'glass-pill'
+            }`}
           >
-            <span className="flex items-center gap-2.5 text-sm font-extrabold">
-              <Type size={19} />
-              <span>Büyük Yazı Modu (A+)</span>
+            <span className="flex items-center gap-2 type-body font-semibold text-primary">
+              <Type size={18} />
+              <span>Büyük Yazı (A+)</span>
             </span>
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-black ${
-                largeText ? 'theme-accent' : 'bg-black/10 dark:bg-white/10'
-              }`}
-            >
-              {largeText ? 'AÇIK' : 'KAPALI'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleDark}
-            className="m3-pill-press theme-soft w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3"
-          >
-            <span className="flex items-center gap-2.5 text-sm font-extrabold">
-              {isDark ? <Sun size={19} /> : <Moon size={19} />}
-              <span>{isDark ? 'Koyu Tema (Gece)' : 'Açık Tema (Gündüz)'}</span>
-            </span>
-            <span className="px-3 py-1 rounded-full text-xs font-black theme-accent">
-              DEĞİŞTİR
+            <span className="type-meta font-bold uppercase tracking-wider text-accent">
+              {largeText ? 'Açık' : 'Kapalı'}
             </span>
           </button>
 
@@ -163,23 +138,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClose();
               onOpenGuide();
             }}
-            className="m3-pill-press theme-soft w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3"
+            className="glass-pill w-full h-14 px-4 rounded-[16px] flex items-center justify-between gap-4"
           >
-            <span className="flex items-center gap-2.5 text-sm font-extrabold">
-              <HelpCircle size={19} />
-              <span>65+ Kullanım Rehberini Göster</span>
+            <span className="flex items-center gap-2 type-body font-semibold text-primary">
+              <BookOpen size={18} />
+              <span>Kullanım Rehberini Aç</span>
             </span>
-            <span className="text-xs font-black opacity-75">AÇ →</span>
+            <span className="type-meta font-medium text-muted">3 Adım</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="m3-pill-press theme-accent w-full min-h-[56px] rounded-full text-base font-black"
-        >
-          Tamam, Kapat
-        </button>
       </div>
     </div>
   );
