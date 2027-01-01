@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   runAutonomousAgent,
   formatGeminiError,
   getCachedBulletin,
+  getTurkeyDateKey,
+  getTurkeyMinutes,
+  getTurkeyTimeFormatted,
 } from './services/geminiService';
 import { AgentLog, Race, Runner, AppErrorInfo } from './types';
 import { RaceGroup, getStrengthMeta, simplifyReason } from './components/RaceGroup';
@@ -38,30 +41,78 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+const TURKISH_CITIES = [
+  'adana',
+  'ankara',
+  'antalya',
+  'bursa',
+  'diyarbakır',
+  'diyarbakir',
+  'elazığ',
+  'elazig',
+  'istanbul',
+  'i̇stanbul',
+  'izmir',
+  'i̇zmir',
+  'kocaeli',
+  'şanlıurfa',
+  'sanliurfa',
+];
+
+const isTurkishCity = (city: string): boolean => {
+  const lower = city.toLocaleLowerCase('tr');
+  return TURKISH_CITIES.some((tc) => lower.includes(tc));
+};
+
+const parseTimeToMinutes = (timeStr?: string): number | null => {
+  if (!timeStr) return null;
+  const match = timeStr.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+};
+
+const formatCountdown = (diffMins: number): string => {
+  if (diffMins <= 0) return 'Şimdi';
+  if (diffMins < 60) return `${diffMins} dk sonra`;
+  const h = Math.floor(diffMins / 60);
+  const m = diffMins % 60;
+  return m > 0 ? `${h} sa ${m} dk` : `${h} sa sonra`;
+};
+
 const buildDateOptions = () => {
-  const list: { key: string; label: string }[] = [];
+  const offsets = [1, 0, -1, -2, -3];
   const now = new Date();
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() - i);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const key = `${yyyy}${mm}${dd}`;
+  const trBase = new Date(
+    now.toLocaleString('en-US', { timeZone: 'Europe/Istanbul' })
+  );
+  return offsets.map((offset) => {
+    const d = new Date(trBase);
+    d.setDate(trBase.getDate() + offset);
+    const key = getTurkeyDateKey(offset);
     const label =
-      i === 0
-        ? 'Bugün'
-        : i === 1
-          ? 'Dün'
-          : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
-    list.push({ key, label });
-  }
-  return list;
+      offset === 1
+        ? 'Yarın'
+        : offset === 0
+          ? 'Bugün'
+          : offset === -1
+            ? 'Dün'
+            : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+    return { key, label, offset };
+  });
 };
 
 const App: React.FC = () => {
   const dateOptions = useMemo(() => buildDateOptions(), []);
-  const [selectedDate, setSelectedDate] = useState<string>(dateOptions[0].key);
+  const todayKey = useMemo(() => getTurkeyDateKey(0), []);
+  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+
+  const [nowTrMins, setNowTrMins] = useState<number>(() => getTurkeyMinutes());
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowTrMins(getTurkeyMinutes());
+    }, 20_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [designStyle, setDesignStyle] = useState<DesignStyle>(() => {
     try {
@@ -156,26 +207,31 @@ const App: React.FC = () => {
   const [races, setRaces] = useState<Race[]>([]);
   const [errorInfo, setErrorInfo] = useState<AppErrorInfo | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const lastFetchTsRef = useRef<number>(0);
 
   const [selectedCity, setSelectedCity] = useState<string>('TÜMÜ');
   const [selectedCouponId, setSelectedCouponId] = useState<string>('altili');
   const [horseFilter, setHorseFilter] = useState<HorseFilter>('TÜMÜ');
   const [horseQuery, setHorseQuery] = useState<string>('');
 
-  const handleStartAgent = async (dateStr = selectedDate) => {
+  const handleStartAgent = async (dateStr = selectedDate, forceFresh = false) => {
     if (isRunning) return;
     setIsRunning(true);
     setErrorInfo(null);
     setLogs([]);
 
     try {
-      const results = await runAutonomousAgent((log) => {
-        setLogs((prev) => [...prev, log]);
-      }, dateStr);
-      setRaces(results);
-      setLastUpdated(
-        new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      const results = await runAutonomousAgent(
+        (log) => {
+          setLogs((prev) => [...prev, log]);
+        },
+        dateStr,
+        forceFresh
       );
+      setRaces(results);
+      setLastUpdated(getTurkeyTimeFormatted());
+      lastFetchTsRef.current = Date.now();
+      setNowTrMins(getTurkeyMinutes());
     } catch (err: unknown) {
       setErrorInfo(formatGeminiError(err));
     } finally {
@@ -188,17 +244,72 @@ const App: React.FC = () => {
     if (cached && cached.races.length > 0) {
       setRaces(cached.races);
       setLastUpdated(cached.savedAt);
+      lastFetchTsRef.current = cached.savedAtTs;
       setErrorInfo(null);
+      if (selectedDate === todayKey || cached.isStale) {
+        handleStartAgent(selectedDate, selectedDate === todayKey);
+      }
     } else {
-      handleStartAgent(selectedDate);
+      setRaces([]);
+      handleStartAgent(selectedDate, selectedDate === todayKey);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate]);
 
+  useEffect(() => {
+    if (selectedDate !== todayKey) return;
+
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        handleStartAgent(todayKey, true);
+      }
+    }, 60_000);
+
+    const onVisible = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastFetchTsRef.current > 30_000
+      ) {
+        handleStartAgent(todayKey, true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(pollId);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, todayKey]);
+
+  const isTodaySelected = selectedDate === todayKey;
+  const isFutureSelected = selectedDate > todayKey;
+  const isPastSelected = selectedDate < todayKey;
+
+  const liveRaces = useMemo(() => {
+    return races.map((race) => {
+      if (race.status === 'FINISHED') return race;
+      if (isFutureSelected) return { ...race, status: 'PENDING' as const };
+      if (isPastSelected) return { ...race, status: 'PENDING' as const };
+      const raceMins = parseTimeToMinutes(race.time);
+      if (raceMins !== null && nowTrMins >= raceMins) {
+        return { ...race, status: 'RUNNING' as const };
+      }
+      return { ...race, status: 'PENDING' as const };
+    });
+  }, [races, isFutureSelected, isPastSelected, nowTrMins]);
+
   const availableCities = useMemo(() => {
-    const cities = new Set(races.map((r) => r.city));
-    return Array.from(cities).sort((a, b) => a.localeCompare(b, 'tr'));
-  }, [races]);
+    const cities = Array.from(new Set(liveRaces.map((r) => r.city)));
+    return cities.sort((a, b) => {
+      const aTr = isTurkishCity(a) ? 0 : 1;
+      const bTr = isTurkishCity(b) ? 0 : 1;
+      if (aTr !== bTr) return aTr - bTr;
+      return a.localeCompare(b, 'tr');
+    });
+  }, [liveRaces]);
 
   useEffect(() => {
     if (
@@ -212,39 +323,56 @@ const App: React.FC = () => {
 
   const filterCounts = useMemo(() => {
     const byCity: Record<string, number> = {};
-    races.forEach((r) => {
+    liveRaces.forEach((r) => {
       byCity[r.city] = (byCity[r.city] || 0) + 1;
     });
-    return { total: races.length, byCity };
-  }, [races]);
+    return { total: liveRaces.length, byCity };
+  }, [liveRaces]);
 
   const cityRaces = useMemo(() => {
     const list =
-      selectedCity === 'TÜMÜ' ? races : races.filter((r) => r.city === selectedCity);
+      selectedCity === 'TÜMÜ'
+        ? liveRaces
+        : liveRaces.filter((r) => r.city === selectedCity);
     return [...list].sort((a, b) => {
+      const aTr = isTurkishCity(a.city) ? 0 : 1;
+      const bTr = isTurkishCity(b.city) ? 0 : 1;
+      if (aTr !== bTr) return aTr - bTr;
       if (a.city !== b.city) return a.city.localeCompare(b.city, 'tr');
       return a.race_no - b.race_no;
     });
-  }, [races, selectedCity]);
+  }, [liveRaces, selectedCity]);
 
   const chronologicalRaces = useMemo(() => {
-    return [...cityRaces].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    return [...cityRaces].sort((a, b) => {
+      const tCmp = (a.time || '').localeCompare(b.time || '');
+      if (tCmp !== 0) return tCmp;
+      const aTr = isTurkishCity(a.city) ? 0 : 1;
+      const bTr = isTurkishCity(b.city) ? 0 : 1;
+      if (aTr !== bTr) return aTr - bTr;
+      return a.race_no - b.race_no;
+    });
   }, [cityRaces]);
 
-  const nextUpcomingRace = useMemo(() => {
-    return (
-      chronologicalRaces.find((r) => r.status !== 'FINISHED') ||
-      chronologicalRaces[0] ||
-      null
-    );
-  }, [chronologicalRaces]);
+  const scheduleSummary = useMemo(() => {
+    const runningRaces = chronologicalRaces.filter((r) => r.status === 'RUNNING');
+    const pendingRaces = chronologicalRaces.filter((r) => {
+      if (r.status !== 'PENDING') return false;
+      if (!isTodaySelected) return true;
+      const mins = parseTimeToMinutes(r.time);
+      return mins === null || mins > nowTrMins;
+    });
+    const activeRace = runningRaces[runningRaces.length - 1] || null;
+    const nextRace = pendingRaces[0] || null;
+    return { activeRace, nextRace };
+  }, [chronologicalRaces, isTodaySelected, nowTrMins]);
 
   const finishedRaces = useMemo(() => {
     return cityRaces.filter((r) => r.status === 'FINISHED');
   }, [cityRaces]);
 
   const accuracyStats = useMemo(() => {
-    const allFinished = races.filter((r) => r.status === 'FINISHED');
+    const allFinished = liveRaces.filter((r) => r.status === 'FINISHED');
     const hitCount = allFinished.filter((r) => r.success_rate === 'HIT').length;
     const top3Count = allFinished.filter(
       (r) => r.success_rate === 'HIT' || r.success_rate === 'CLOSE'
@@ -253,14 +381,14 @@ const App: React.FC = () => {
     const hitPct = finishedCount > 0 ? Math.round((hitCount / finishedCount) * 100) : null;
     const top3Pct = finishedCount > 0 ? Math.round((top3Count / finishedCount) * 100) : null;
     return {
-      totalRaces: races.length,
+      totalRaces: liveRaces.length,
       finishedCount,
       hitCount,
       top3Count,
       hitPct,
       top3Pct,
     };
-  }, [races]);
+  }, [liveRaces]);
 
   const allHorses = useMemo<FlatHorse[]>(() => {
     const out: FlatHorse[] = [];
@@ -302,10 +430,10 @@ const App: React.FC = () => {
 
   const couponOptions = useMemo<CouponOption[]>(() => {
     if (!couponCity) return [];
-    const cityAll = races
+    const cityAll = liveRaces
       .filter((r) => r.city === couponCity)
       .sort((a, b) => a.race_no - b.race_no);
-    const openRaces = cityAll.filter((r) => r.status !== 'FINISHED');
+    const openRaces = cityAll.filter((r) => r.status === 'PENDING');
     const source = openRaces.length >= 2 ? openRaces : cityAll;
     if (source.length === 0) return [];
 
@@ -399,7 +527,33 @@ const App: React.FC = () => {
     }
 
     return opts;
-  }, [races, couponCity]);
+  }, [liveRaces, couponCity]);
+
+  const getRowScheduleStatus = (race: Race): { text: string; accent: boolean } => {
+    if (race.status === 'FINISHED') {
+      return { text: 'Bitti', accent: false };
+    }
+    if (isFutureSelected) {
+      return { text: 'Yarın', accent: false };
+    }
+    if (isPastSelected) {
+      return { text: 'Sonuç yok', accent: false };
+    }
+    const raceMins = parseTimeToMinutes(race.time);
+    if (race.status === 'RUNNING') {
+      if (raceMins !== null && nowTrMins - raceMins > 12) {
+        return { text: 'Sonuç bekliyor', accent: true };
+      }
+      return { text: 'Canlı', accent: true };
+    }
+    if (raceMins !== null) {
+      const diff = raceMins - nowTrMins;
+      if (diff > 0) {
+        return { text: formatCountdown(diff), accent: diff <= 15 };
+      }
+    }
+    return { text: 'Bekliyor', accent: false };
+  };
 
   return (
     <div
@@ -431,7 +585,7 @@ const App: React.FC = () => {
           <div className="glass-card rounded-[24px] px-4 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="w-2 h-2 rounded-full shrink-0"
+                className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'animate-pulse' : ''}`}
                 style={{
                   backgroundColor: 'var(--accent)',
                   boxShadow: '0 0 12px var(--accent)',
@@ -462,7 +616,7 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => handleStartAgent(selectedDate)}
+                onClick={() => handleStartAgent(selectedDate, true)}
                 disabled={isRunning}
                 aria-label="Bülteni Yenile"
                 className="glass-pill w-10 h-10 rounded-full flex items-center justify-center"
@@ -515,7 +669,7 @@ const App: React.FC = () => {
             )}
           </div>
 
-          {isRunning && races.length === 0 && (
+          {isRunning && liveRaces.length === 0 && (
             <div className="glass-card rounded-[24px] p-6 space-y-2 text-center animate-enter">
               <div className="type-title font-bold text-primary">
                 Canlı bülten hazırlanıyor
@@ -523,6 +677,30 @@ const App: React.FC = () => {
               <p className="type-meta font-normal text-muted">
                 Resmi TJK verileri ve koşu oranları alınıyor.
               </p>
+            </div>
+          )}
+
+          {!isRunning && !errorInfo && liveRaces.length === 0 && (
+            <div className="glass-card rounded-[24px] p-6 space-y-4 text-center animate-enter">
+              <div className="type-title font-bold text-primary">
+                {isFutureSelected
+                  ? 'Yarının programı henüz yayınlanmadı'
+                  : 'Bu tarih için koşu verisi bulunamadı'}
+              </div>
+              <p className="type-meta font-normal text-muted">
+                {isFutureSelected
+                  ? 'TJK resmi yarın bülteni akşam saatlerinde yayınlandığında burada otomatik görünür.'
+                  : 'Bugünün canlı bültenine dönebilir veya tekrar yenileyebilirsiniz.'}
+              </p>
+              {isFutureSelected && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(todayKey)}
+                  className="glass-cta w-full h-12 rounded-[16px] type-body font-bold"
+                >
+                  Bugüne Dön
+                </button>
+              )}
             </div>
           )}
 
@@ -535,7 +713,7 @@ const App: React.FC = () => {
               <p className="type-meta font-normal text-muted">{errorInfo.message}</p>
               <button
                 type="button"
-                onClick={() => handleStartAgent(selectedDate)}
+                onClick={() => handleStartAgent(selectedDate, true)}
                 className="glass-cta w-full h-12 rounded-[16px] type-body font-bold"
               >
                 Tekrar Dene
@@ -543,7 +721,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'TAHMIN' && races.length > 0 && (
+          {activeTab === 'TAHMIN' && liveRaces.length > 0 && (
             <div className="space-y-6">
               {couponOptions.length > 0 && (
                 <CouponCard
@@ -566,7 +744,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'SONUCLAR' && races.length > 0 && (
+          {activeTab === 'SONUCLAR' && liveRaces.length > 0 && (
             <div className="space-y-6">
               <section className="glass-card-elevated rounded-[24px] p-6 space-y-6 animate-enter">
                 <div className="space-y-2">
@@ -636,25 +814,128 @@ const App: React.FC = () => {
                     Henüz sonuçlanan koşu yok
                   </div>
                   <p className="type-meta font-normal text-muted">
-                    Yarışlar bittikçe tutma oranları burada otomatik güncellenir.
+                    Yarışlar bittikçe tutma oranları 60 saniyede bir otomatik güncellenir.
                   </p>
                 </div>
               )}
             </div>
           )}
 
-          {activeTab === 'TAKVIM' && races.length > 0 && (
+          {activeTab === 'TAKVIM' && liveRaces.length > 0 && (
             <div className="space-y-6">
-              {nextUpcomingRace && (
+              {isTodaySelected && (scheduleSummary.activeRace || scheduleSummary.nextRace) && (
+                <section className="glass-card-elevated rounded-[24px] p-6 space-y-4 animate-enter">
+                  {scheduleSummary.activeRace ? (
+                    <div className="space-y-2">
+                      <div className="type-meta font-semibold uppercase tracking-widest text-accent">
+                        {(() => {
+                          const mins = parseTimeToMinutes(scheduleSummary.activeRace.time);
+                          return mins !== null && nowTrMins - mins > 12
+                            ? 'Sonuç Bekleniyor'
+                            : 'Şu An Koşuyor';
+                        })()}
+                      </div>
+                      <div className="type-hero font-extrabold font-mono text-primary">
+                        {scheduleSummary.activeRace.time}
+                      </div>
+                      <div className="type-title font-bold text-primary">
+                        {scheduleSummary.activeRace.city} · {scheduleSummary.activeRace.race_no}. Koşu
+                      </div>
+                    </div>
+                  ) : (
+                    scheduleSummary.nextRace && (
+                      <div className="space-y-2">
+                        <div className="type-meta font-semibold uppercase tracking-widest text-accent">
+                          Sıradaki Koşu ·{' '}
+                          {(() => {
+                            const mins = parseTimeToMinutes(scheduleSummary.nextRace.time);
+                            return mins !== null
+                              ? formatCountdown(mins - nowTrMins)
+                              : 'Yaklaşıyor';
+                          })()}
+                        </div>
+                        <div className="type-hero font-extrabold font-mono text-primary">
+                          {scheduleSummary.nextRace.time}
+                        </div>
+                        <div className="type-title font-bold text-primary">
+                          {scheduleSummary.nextRace.city} · {scheduleSummary.nextRace.race_no}. Koşu
+                        </div>
+                      </div>
+                    )
+                  )}
+
+                  {scheduleSummary.activeRace && scheduleSummary.nextRace && (
+                    <div
+                      className="p-4 rounded-[16px] flex items-center justify-between gap-4"
+                      style={{
+                        background: 'var(--glass-inset)',
+                        border: '1px solid var(--glass-border)',
+                      }}
+                    >
+                      <div className="min-w-0">
+                        <div className="type-meta font-semibold text-muted uppercase">
+                          Sıradaki Koşu
+                        </div>
+                        <div className="type-body font-bold text-primary truncate">
+                          {scheduleSummary.nextRace.city} · {scheduleSummary.nextRace.race_no}. Koşu
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="type-body font-mono font-extrabold text-accent">
+                          {scheduleSummary.nextRace.time}
+                        </div>
+                        <div className="type-meta font-medium text-muted">
+                          {(() => {
+                            const mins = parseTimeToMinutes(scheduleSummary.nextRace.time);
+                            return mins !== null ? formatCountdown(mins - nowTrMins) : '';
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {isTodaySelected &&
+                !scheduleSummary.activeRace &&
+                !scheduleSummary.nextRace && (
+                  <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
+                    <div className="type-meta font-semibold uppercase tracking-widest text-accent">
+                      Bugünün Takvimi Tamamlandı
+                    </div>
+                    <div className="type-hero font-extrabold font-mono text-primary">
+                      {accuracyStats.finishedCount}/{accuracyStats.totalRaces}
+                    </div>
+                    <div className="type-body font-medium text-muted">
+                      Tüm koşular sonuçlandı.
+                    </div>
+                  </section>
+                )}
+
+              {isFutureSelected && chronologicalRaces[0] && (
                 <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
                   <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                    Sıradaki Koşu
+                    Yarının İlk Koşusu
                   </div>
                   <div className="type-hero font-extrabold font-mono text-primary">
-                    {nextUpcomingRace.time}
+                    {chronologicalRaces[0].time}
                   </div>
                   <div className="type-title font-bold text-primary">
-                    {nextUpcomingRace.city} · {nextUpcomingRace.race_no}. Koşu
+                    {chronologicalRaces[0].city} · {chronologicalRaces[0].race_no}. Koşu
+                  </div>
+                </section>
+              )}
+
+              {isPastSelected && (
+                <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
+                  <div className="type-meta font-semibold uppercase tracking-widest text-accent">
+                    Geçmiş Gün Takvimi
+                  </div>
+                  <div className="type-hero font-extrabold font-mono text-primary">
+                    {accuracyStats.finishedCount}/{accuracyStats.totalRaces}
+                  </div>
+                  <div className="type-body font-medium text-muted">
+                    Sonuçlanan koşular listeleniyor.
                   </div>
                 </section>
               )}
@@ -664,6 +945,7 @@ const App: React.FC = () => {
                   const top = [...race.runners].sort(
                     (a, b) => (b.confidence || 0) - (a.confidence || 0)
                   )[0];
+                  const rowStatus = getRowScheduleStatus(race);
                   return (
                     <button
                       key={`${race.city}-${race.race_no}`}
@@ -689,12 +971,12 @@ const App: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <span className="type-meta font-semibold text-subtle shrink-0">
-                        {race.status === 'FINISHED'
-                          ? 'Bitti'
-                          : race.status === 'RUNNING'
-                            ? 'Canlı'
-                            : 'Bekliyor'}
+                      <span
+                        className={`type-meta font-semibold shrink-0 ${
+                          rowStatus.accent ? 'text-accent' : 'text-subtle'
+                        }`}
+                      >
+                        {rowStatus.text}
                       </span>
                     </button>
                   );
@@ -703,7 +985,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'ATLAR' && races.length > 0 && (
+          {activeTab === 'ATLAR' && liveRaces.length > 0 && (
             <div className="space-y-6">
               {allHorses[0] && (
                 <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
