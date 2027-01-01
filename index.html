@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr" class="dark">
+<html lang="tr" class="dark" data-style="glass">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B1310" />
+    <meta name="theme-color" content="#07090D" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
@@ -36,25 +36,125 @@
     </script>
     <style>
       :root {
-        --m3-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-        --m3-emphasized: cubic-bezier(0.2, 0, 0, 1);
+        --font-scale: 1;
+        --app-bg: #07090d;
+        --app-text: #f8fafc;
+        --app-text-muted: rgba(248, 250, 252, 0.68);
+        --app-text-subtle: rgba(248, 250, 252, 0.48);
+        --accent: #fbbf24;
+        --accent-strong: #f59e0b;
+        --accent-ink: #1a1102;
+        --accent-bg: rgba(245, 158, 11, 0.2);
+        --accent-border: rgba(251, 191, 36, 0.55);
+        --glass-bg: rgba(15, 18, 26, 0.54);
+        --glass-elevated: linear-gradient(155deg, rgba(36, 28, 18, 0.62) 0%, rgba(13, 16, 24, 0.68) 100%);
+        --glass-inset: rgba(255, 255, 255, 0.06);
+        --glass-border: rgba(255, 255, 255, 0.14);
+        --glass-highlight: rgba(255, 255, 255, 0.14);
+        --glass-blur: 24px;
+        --dock-bg: rgba(10, 12, 18, 0.74);
+        --hero-opacity: 1;
+        --ambient-opacity: 1;
+      }
+
+      html.large-text {
+        --font-scale: 1.15;
+      }
+
+      html[data-style='paper'] {
+        --app-bg: #f5f2e9;
+        --app-text: #161816;
+        --app-text-muted: #424843;
+        --app-text-subtle: #646c65;
+        --accent: #0f6b46;
+        --accent-strong: #0b5638;
+        --accent-ink: #ffffff;
+        --accent-bg: rgba(15, 107, 70, 0.14);
+        --accent-border: rgba(15, 107, 70, 0.55);
+        --glass-bg: rgba(255, 253, 248, 0.94);
+        --glass-elevated: linear-gradient(160deg, #ffffff 0%, #f1ede0 100%);
+        --glass-inset: rgba(22, 24, 22, 0.05);
+        --glass-border: rgba(22, 24, 22, 0.14);
+        --glass-highlight: rgba(255, 255, 255, 0.8);
+        --glass-blur: 0px;
+        --dock-bg: rgba(255, 253, 248, 0.98);
+        --hero-opacity: 0;
+        --ambient-opacity: 0;
+      }
+
+      html[data-style='swiss'] {
+        --app-bg: #0b0b0c;
+        --app-text: #ffffff;
+        --app-text-muted: rgba(255, 255, 255, 0.72);
+        --app-text-subtle: rgba(255, 255, 255, 0.52);
+        --accent: #ef4444;
+        --accent-strong: #dc2626;
+        --accent-ink: #ffffff;
+        --accent-bg: rgba(239, 68, 68, 0.2);
+        --accent-border: rgba(239, 68, 68, 0.65);
+        --glass-bg: rgba(20, 20, 22, 0.94);
+        --glass-elevated: linear-gradient(160deg, #1a1a1d 0%, #101012 100%);
+        --glass-inset: rgba(255, 255, 255, 0.06);
+        --glass-border: rgba(255, 255, 255, 0.18);
+        --glass-highlight: rgba(255, 255, 255, 0.08);
+        --glass-blur: 0px;
+        --dock-bg: rgba(14, 14, 16, 0.98);
+        --hero-opacity: 0.18;
+        --ambient-opacity: 0.25;
+      }
+
+      html[data-style='club'] {
+        --app-bg: #0a1220;
+        --app-text: #f7f3e8;
+        --app-text-muted: rgba(247, 243, 232, 0.72);
+        --app-text-subtle: rgba(247, 243, 232, 0.5);
+        --accent: #d4af37;
+        --accent-strong: #c59b27;
+        --accent-ink: #0a1220;
+        --accent-bg: rgba(212, 175, 55, 0.2);
+        --accent-border: rgba(212, 175, 55, 0.55);
+        --glass-bg: rgba(16, 26, 44, 0.72);
+        --glass-elevated: linear-gradient(160deg, rgba(24, 38, 64, 0.85) 0%, rgba(12, 20, 36, 0.88) 100%);
+        --glass-inset: rgba(247, 243, 232, 0.06);
+        --glass-border: rgba(212, 175, 55, 0.24);
+        --glass-highlight: rgba(247, 243, 232, 0.12);
+        --glass-blur: 18px;
+        --dock-bg: rgba(10, 18, 32, 0.88);
+        --hero-opacity: 0.45;
+        --ambient-opacity: 0.65;
+      }
+
+      .type-hero {
+        font-size: calc(48px * var(--font-scale));
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+      }
+      .type-title {
+        font-size: calc(24px * var(--font-scale));
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      .type-body {
+        font-size: calc(16px * var(--font-scale));
+        line-height: 1.45;
+      }
+      .type-meta {
+        font-size: calc(12px * var(--font-scale));
+        line-height: 1.35;
       }
 
       html {
         scroll-behavior: smooth;
         font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-        font-size: 16px;
-        transition: font-size 0.25s var(--m3-emphasized);
-      }
-
-      /* 65+ Büyük Yazı Modu (A+) */
-      html.large-text {
-        font-size: 19px;
+        background-color: var(--app-bg);
+        color: var(--app-text);
       }
 
       body {
         margin: 0;
         padding: 0;
+        background-color: var(--app-bg);
+        color: var(--app-text);
         overflow-x: hidden;
         -webkit-font-smoothing: antialiased;
         -webkit-tap-highlight-color: transparent;
@@ -68,263 +168,84 @@
         scrollbar-width: none;
       }
 
-      @keyframes m3EnterUp {
-        0% {
-          opacity: 0;
-          transform: translateY(24px) scale(0.96);
-        }
-        100% {
-          opacity: 1;
-          transform: translateY(0) scale(1);
-        }
+      .glass-card {
+        background: var(--glass-bg);
+        backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+        border: 1px solid var(--glass-border);
+        box-shadow:
+          inset 0 1px 0 var(--glass-highlight),
+          0 16px 40px rgba(0, 0, 0, 0.36);
       }
 
-      @keyframes m3PopIn {
-        0% {
-          opacity: 0;
-          transform: scale(0.88) translateY(10px);
-        }
-        65% {
-          opacity: 1;
-          transform: scale(1.025) translateY(-1px);
-        }
-        100% {
-          opacity: 1;
-          transform: scale(1) translateY(0);
-        }
+      .glass-card-elevated {
+        background: var(--glass-elevated);
+        backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
+        -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
+        border: 1px solid var(--accent-border);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 244, 214, 0.22),
+          0 24px 56px rgba(0, 0, 0, 0.5);
       }
 
-      @keyframes m3BarGrow {
-        0% {
-          transform: scaleX(0);
-        }
-        100% {
-          transform: scaleX(1);
-        }
+      .glass-pill {
+        background: var(--glass-inset);
+        backdrop-filter: blur(16px) saturate(150%);
+        -webkit-backdrop-filter: blur(16px) saturate(150%);
+        border: 1px solid var(--glass-border);
+        color: var(--app-text);
+        transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
       }
 
-      @keyframes m3RadarPing {
-        0% {
-          transform: scale(0.7);
-          opacity: 0.85;
-        }
-        100% {
-          transform: scale(2.05);
-          opacity: 0;
-        }
+      .glass-pill:active {
+        transform: scale(0.96);
       }
 
-      @keyframes m3MorphSquircle {
-        0%, 100% {
-          border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%;
-          transform: rotate(0deg) scale(1);
-        }
-        50% {
-          border-radius: 66% 34% 38% 62% / 62% 56% 44% 38%;
-          transform: rotate(180deg) scale(1.07);
-        }
+      .glass-pill-active {
+        background: var(--accent-bg);
+        border: 1px solid var(--accent-border);
+        color: var(--accent);
+        box-shadow: 0 0 24px rgba(245, 158, 11, 0.18);
       }
 
-      .animate-m3-enter {
-        animation: m3EnterUp 0.48s var(--m3-spring) both;
+      .glass-cta {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        box-shadow: 0 8px 24px rgba(245, 158, 11, 0.28);
+        transition: transform 0.2s ease, opacity 0.2s ease;
       }
 
-      .animate-m3-pop {
-        animation: m3PopIn 0.44s var(--m3-spring) both;
+      .glass-cta:active {
+        transform: scale(0.97);
       }
 
-      .animate-m3-bar {
-        transform-origin: left center;
-        animation: m3BarGrow 0.75s var(--m3-spring) both;
+      .glass-dock {
+        background: var(--dock-bg);
+        backdrop-filter: blur(28px) saturate(180%);
+        -webkit-backdrop-filter: blur(28px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        box-shadow:
+          inset 0 1px 0 var(--glass-highlight),
+          0 16px 40px rgba(0, 0, 0, 0.55);
       }
 
-      .animate-m3-radar {
-        animation: m3RadarPing 2.1s cubic-bezier(0, 0, 0.2, 1) infinite;
+      .text-primary { color: var(--app-text); }
+      .text-muted { color: var(--app-text-muted); }
+      .text-subtle { color: var(--app-text-subtle); }
+      .text-accent { color: var(--accent); }
+
+      @keyframes fadeSlideUp {
+        from { opacity: 0; transform: translateY(16px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
-      .animate-m3-morph {
-        animation: m3MorphSquircle 4.8s ease-in-out infinite;
-      }
-
-      .m3-card-lift {
-        transition:
-          transform 0.36s var(--m3-spring),
-          box-shadow 0.32s var(--m3-emphasized),
-          border-color 0.25s ease,
-          background-color 0.25s ease;
-      }
-
-      .m3-card-lift:active {
-        transform: scale(0.985);
-      }
-
-      .m3-pill-press {
-        transition:
-          transform 0.32s var(--m3-spring),
-          border-radius 0.28s var(--m3-spring),
-          background-color 0.22s ease,
-          color 0.22s ease,
-          box-shadow 0.25s ease;
-      }
-
-      .m3-pill-press:active {
-        transform: scale(0.93);
-        border-radius: 16px !important;
-      }
-
-      /* === 1) KLASİK KAĞIT BÜLTEN (paper) === */
-      :root,
-      html[data-style='paper'] {
-        --bg-outer: #ece5d5;
-        --bg-page: #faf6ee;
-        --bg-card: #fffdf8;
-        --bg-soft: #f2ecde;
-        --text-main: #141412;
-        --text-muted: #4a453b;
-        --border-card: #c9bfa8;
-        --accent-bg: #0f5132;
-        --accent-fg: #ffffff;
-        --accent-soft: #e6f2ec;
-        --banko-bg: #9b1c1c;
-        --banko-fg: #ffffff;
-        --coupon-bg: #fffdf8;
-        --coupon-border: #0f5132;
-        --coupon-style: dashed;
-        --radius-card: 14px;
-        --radius-btn: 12px;
-        --font-heading: Georgia, 'Times New Roman', serif;
-      }
-      html.dark[data-style='paper'] {
-        --bg-outer: #0d0c0a;
-        --bg-page: #161410;
-        --bg-card: #1f1c17;
-        --bg-soft: #29251e;
-        --text-main: #f6f1e7;
-        --text-muted: #c2b9a7;
-        --border-card: #423c31;
-        --accent-bg: #34d399;
-        --accent-fg: #06281b;
-        --accent-soft: #173328;
-        --banko-bg: #f87171;
-        --banko-fg: #3b0808;
-        --coupon-bg: #1f1c17;
-        --coupon-border: #34d399;
-      }
-
-      /* === 2) İSVİÇRE DEV RAKAM (swiss) === */
-      html[data-style='swiss'] {
-        --bg-outer: #e5e5e5;
-        --bg-page: #ffffff;
-        --bg-card: #ffffff;
-        --bg-soft: #f3f3f3;
-        --text-main: #0a0a0a;
-        --text-muted: #333333;
-        --border-card: #111111;
-        --accent-bg: #00875a;
-        --accent-fg: #ffffff;
-        --accent-soft: #e3f7ef;
-        --banko-bg: #00875a;
-        --banko-fg: #ffffff;
-        --coupon-bg: #ffffff;
-        --coupon-border: #0a0a0a;
-        --coupon-style: solid;
-        --radius-card: 10px;
-        --radius-btn: 8px;
-        --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-      }
-      html.dark[data-style='swiss'] {
-        --bg-outer: #000000;
-        --bg-page: #080808;
-        --bg-card: #121212;
-        --bg-soft: #1c1c1c;
-        --text-main: #ffffff;
-        --text-muted: #d4d4d4;
-        --border-card: #e5e5e5;
-        --accent-bg: #22c55e;
-        --accent-fg: #041f0e;
-        --accent-soft: #0f2e1c;
-        --banko-bg: #22c55e;
-        --banko-fg: #041f0e;
-        --coupon-bg: #121212;
-        --coupon-border: #ffffff;
-      }
-
-      /* === 3) SICAK KREM & GECE LACİVERTİ (club) === */
-      html[data-style='club'] {
-        --bg-outer: #e6dfd2;
-        --bg-page: #f5f1e8;
-        --bg-card: #ffffff;
-        --bg-soft: #ede7da;
-        --text-main: #132238;
-        --text-muted: #45566e;
-        --border-card: #d8cebc;
-        --accent-bg: #132238;
-        --accent-fg: #f8e3b4;
-        --accent-soft: #e8eef6;
-        --banko-bg: #c68b2c;
-        --banko-fg: #ffffff;
-        --coupon-bg: #132238;
-        --coupon-border: #c68b2c;
-        --coupon-style: solid;
-        --radius-card: 28px;
-        --radius-btn: 9999px;
-        --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-      }
-      html.dark[data-style='club'] {
-        --bg-outer: #070d16;
-        --bg-page: #0b1320;
-        --bg-card: #132035;
-        --bg-soft: #1b2c47;
-        --text-main: #f4efe6;
-        --text-muted: #b4c2d6;
-        --border-card: #293e5e;
-        --accent-bg: #e3af54;
-        --accent-fg: #132238;
-        --accent-soft: #1d314f;
-        --banko-bg: #e3af54;
-        --banko-fg: #132238;
-        --coupon-bg: #132035;
-        --coupon-border: #e3af54;
-      }
-
-      .theme-outer { background-color: var(--bg-outer); }
-      .theme-page { background-color: var(--bg-page); color: var(--text-main); }
-      .theme-card {
-        background-color: var(--bg-card);
-        color: var(--text-main);
-        border: 2px solid var(--border-card);
-        border-radius: var(--radius-card);
-      }
-      .theme-soft {
-        background-color: var(--bg-soft);
-        color: var(--text-main);
-        border-radius: var(--radius-btn);
-      }
-      .theme-accent {
-        background-color: var(--accent-bg);
-        color: var(--accent-fg);
-      }
-      .theme-banko {
-        background-color: var(--banko-bg);
-        color: var(--banko-fg);
-      }
-      .theme-muted { color: var(--text-muted); }
-      .theme-heading { font-family: var(--font-heading); }
-      .theme-coupon {
-        background-color: var(--coupon-bg);
-        border: 2px var(--coupon-style) var(--coupon-border);
-        border-radius: var(--radius-card);
-      }
-      html[data-style='club']:not(.dark) .theme-coupon {
-        color: #f8f4ec;
-      }
-      html[data-style='swiss'] .swiss-big-num {
-        font-size: 1.45rem;
-        letter-spacing: 0.04em;
+      .animate-enter {
+        animation: fadeSlideUp 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
       }
     </style>
   </head>
-  <body class="theme-page transition-colors duration-300">
+  <body>
     <div id="root"></div>
     <script type="module" src="./index.tsx"></script>
     <script>
