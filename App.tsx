@@ -9,7 +9,12 @@ import {
 } from './services/geminiService';
 import { AgentLog, Race, Runner, AppErrorInfo } from './types';
 import { RaceGroup, getStrengthMeta, simplifyReason } from './components/RaceGroup';
-import { CouponCard, CouponOption } from './components/CouponCard';
+import {
+  CouponCard,
+  CouponOption,
+  CouponLeg,
+  CouponVerdict,
+} from './components/CouponCard';
 import { FilterBar } from './components/FilterBar';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { SettingsModal, DesignStyle } from './components/SettingsModal';
@@ -99,6 +104,113 @@ const buildDateOptions = () => {
             : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
     return { key, label, offset };
   });
+};
+
+const evaluateCouponOptions = (cityAll: Race[]): CouponOption[] => {
+  if (cityAll.length === 0) return [];
+  const sortedCity = [...cityAll].sort((a, b) => a.race_no - b.race_no);
+
+  const buildOption = (
+    id: string,
+    label: string,
+    shortLabel: string,
+    unitPrice: number,
+    slice: Race[],
+    isPlase = false
+  ): CouponOption => {
+    const legs: CouponLeg[] = slice.map((race, idx) => {
+      const sorted = [...race.runners].sort((a, b) => b.confidence - a.confidence);
+      const banko = race.runners.find((r) => r.is_banko);
+      const horses = banko
+        ? [banko.horse_no]
+        : sorted
+            .slice(0, isPlase ? 2 : race.runners.some((r) => r.is_surprise) ? 4 : 3)
+            .map((r) => r.horse_no);
+
+      let status: CouponLeg['status'] = 'PENDING';
+      if (race.status === 'FINISHED') {
+        const winnerHit =
+          race.actual_winner_no !== undefined &&
+          horses.includes(race.actual_winner_no);
+        const plaseHit =
+          isPlase &&
+          (winnerHit || race.success_rate === 'HIT' || race.success_rate === 'CLOSE');
+        status = winnerHit || plaseHit ? 'HIT' : 'MISS';
+      } else if (race.status === 'RUNNING') {
+        status = 'RUNNING';
+      }
+
+      return {
+        legNo: idx + 1,
+        raceNo: race.race_no,
+        time: race.time,
+        horses,
+        topHorseName: banko ? banko.horse_name : sorted[0]?.horse_name,
+        isBanko: Boolean(banko),
+        status,
+        actualWinnerNo: race.actual_winner_no,
+      };
+    });
+
+    const finishedLegs = legs.filter(
+      (l) => l.status === 'HIT' || l.status === 'MISS'
+    ).length;
+    const hitLegs = legs.filter((l) => l.status === 'HIT').length;
+    const missLegs = legs.filter((l) => l.status === 'MISS').length;
+    const playable = legs.every((l) => l.status === 'PENDING');
+
+    let verdict: CouponVerdict = 'OPEN';
+    if (missLegs > 0) {
+      verdict = 'LOST';
+    } else if (finishedLegs === legs.length && legs.length > 0) {
+      verdict = 'WON';
+    } else if (finishedLegs > 0) {
+      verdict = 'ALIVE';
+    } else {
+      verdict = 'OPEN';
+    }
+
+    return {
+      id,
+      label,
+      shortLabel,
+      unitPrice,
+      legs,
+      verdict,
+      hitLegs,
+      finishedLegs,
+      playable,
+    };
+  };
+
+  const opts: CouponOption[] = [];
+  if (sortedCity.length >= 6) {
+    opts.push(buildOption('altili', "6'lı Ganyan", "6'lı", 0.5, sortedCity.slice(-6)));
+  }
+  if (sortedCity.length >= 5) {
+    opts.push(buildOption('besli', "5'li Ganyan", "5'li", 0.5, sortedCity.slice(-5)));
+  }
+  if (sortedCity.length >= 4) {
+    opts.push(buildOption('dortlu', "4'lü Ganyan", "4'lü", 0.5, sortedCity.slice(-4)));
+  }
+  if (sortedCity.length >= 3) {
+    opts.push(buildOption('uclu', "3'lü Ganyan", "3'lü", 0.5, sortedCity.slice(-3)));
+  }
+  if (sortedCity.length >= 2) {
+    const open = sortedCity.filter((r) => r.status === 'PENDING');
+    const cifteSlice = open.length >= 2 ? open.slice(0, 2) : sortedCity.slice(-2);
+    opts.push(buildOption('cifte', "2'li Çifte", "2'li", 1.0, cifteSlice));
+  }
+  if (sortedCity.length >= 7) {
+    opts.push(
+      buildOption('yedili', "7'li Plase", "7'li Plase", 0.5, sortedCity.slice(-7), true)
+    );
+  }
+  if (opts.length === 0) {
+    opts.push(buildOption('tekli', 'Tekli Ganyan', 'Tekli', 1.0, sortedCity.slice(0, 1)));
+  }
+
+  return opts;
 };
 
 const App: React.FC = () => {
@@ -226,7 +338,7 @@ const App: React.FC = () => {
         (log) => {
           if (reqId === fetchSeqRef.current) {
             setLogs((prev) => [...prev, log]);
-          }  
+          }
         },
         dateStr,
         forceFresh
@@ -397,6 +509,26 @@ const App: React.FC = () => {
     };
   }, [liveRaces]);
 
+  const allCityCoupons = useMemo(() => {
+    return availableCities.map((city) => {
+      const cityList = liveRaces.filter((r) => r.city === city);
+      return {
+        city,
+        options: evaluateCouponOptions(cityList),
+      };
+    });
+  }, [availableCities, liveRaces]);
+
+  const couponCity = useMemo(() => {
+    if (selectedCity !== 'TÜMÜ') return selectedCity;
+    return availableCities[0] || '';
+  }, [selectedCity, availableCities]);
+
+  const couponOptions = useMemo<CouponOption[]>(() => {
+    const found = allCityCoupons.find((c) => c.city === couponCity);
+    return found ? found.options : [];
+  }, [allCityCoupons, couponCity]);
+
   const allHorses = useMemo<FlatHorse[]>(() => {
     const out: FlatHorse[] = [];
     cityRaces.forEach((race) => {
@@ -430,122 +562,10 @@ const App: React.FC = () => {
     });
   }, [allHorses, horseFilter, horseQuery]);
 
-  const couponCity = useMemo(() => {
-    if (selectedCity !== 'TÜMÜ') return selectedCity;
-    return availableCities[0] || '';
-  }, [selectedCity, availableCities]);
-
-  const couponOptions = useMemo<CouponOption[]>(() => {
-    if (!couponCity) return [];
-    const cityAll = liveRaces
-      .filter((r) => r.city === couponCity)
-      .sort((a, b) => a.race_no - b.race_no);
-    const openRaces = cityAll.filter((r) => r.status === 'PENDING');
-    const source = openRaces.length >= 2 ? openRaces : cityAll;
-    if (source.length === 0) return [];
-
-    const buildLegs = (slice: Race[], isPlase = false) =>
-      slice.map((race, idx) => {
-        const sorted = [...race.runners].sort((a, b) => b.confidence - a.confidence);
-        const banko = race.runners.find((r) => r.is_banko);
-        if (banko) {
-          return {
-            legNo: idx + 1,
-            raceNo: race.race_no,
-            horses: [banko.horse_no],
-            topHorseName: banko.horse_name,
-            isBanko: true,
-          };
-        }
-        const count = isPlase ? 2 : race.runners.some((r) => r.is_surprise) ? 4 : 3;
-        return {
-          legNo: idx + 1,
-          raceNo: race.race_no,
-          horses: sorted.slice(0, count).map((r) => r.horse_no),
-          topHorseName: sorted[0]?.horse_name,
-          isBanko: false,
-        };
-      });
-
-    const opts: CouponOption[] = [];
-    if (source.length >= 6) {
-      opts.push({
-        id: 'altili',
-        label: "6'lı Ganyan",
-        shortLabel: "6'lı",
-        unitPrice: 0.5,
-        legs: buildLegs(source.slice(-6)),
-      });
-    }
-    if (source.length >= 5) {
-      opts.push({
-        id: 'besli',
-        label: "5'li Ganyan",
-        shortLabel: "5'li",
-        unitPrice: 0.5,
-        legs: buildLegs(source.slice(-5)),
-      });
-    }
-    if (source.length >= 4) {
-      opts.push({
-        id: 'dortlu',
-        label: "4'lü Ganyan",
-        shortLabel: "4'lü",
-        unitPrice: 0.5,
-        legs: buildLegs(source.slice(-4)),
-      });
-    }
-    if (source.length >= 3) {
-      opts.push({
-        id: 'uclu',
-        label: "3'lü Ganyan",
-        shortLabel: "3'lü",
-        unitPrice: 0.5,
-        legs: buildLegs(source.slice(-3)),
-      });
-    }
-    if (source.length >= 2) {
-      opts.push({
-        id: 'cifte',
-        label: "2'li Çifte",
-        shortLabel: "2'li",
-        unitPrice: 1.0,
-        legs: buildLegs(source.slice(0, 2)),
-      });
-    }
-    if (source.length >= 7) {
-      opts.push({
-        id: 'yedili',
-        label: "7'li Plase",
-        shortLabel: "7'li Plase",
-        unitPrice: 0.5,
-        legs: buildLegs(source.slice(-7), true),
-      });
-    }
-
-    if (opts.length === 0) {
-      opts.push({
-        id: 'tekli',
-        label: 'Tekli Ganyan',
-        shortLabel: 'Tekli',
-        unitPrice: 1.0,
-        legs: buildLegs(source.slice(0, 1)),
-      });
-    }
-
-    return opts;
-  }, [liveRaces, couponCity]);
-
   const getRowScheduleStatus = (race: Race): { text: string; accent: boolean } => {
-    if (race.status === 'FINISHED') {
-      return { text: 'Bitti', accent: false };
-    }
-    if (isFutureSelected) {
-      return { text: 'Yarın', accent: false };
-    }
-    if (isPastSelected) {
-      return { text: 'Sonuç yok', accent: false };
-    }
+    if (race.status === 'FINISHED') return { text: 'Bitti', accent: false };
+    if (isFutureSelected) return { text: 'Yarın', accent: false };
+    if (isPastSelected) return { text: 'Sonuç yok', accent: false };
     const raceMins = parseTimeToMinutes(race.time);
     if (race.status === 'RUNNING') {
       if (raceMins !== null && nowTrMins - raceMins > 12) {
@@ -583,19 +603,20 @@ const App: React.FC = () => {
             style={{
               opacity: 'var(--ambient-opacity)',
               background:
-                'radial-gradient(circle at 78% 18%, rgba(251, 191, 36, 0.34) 0%, rgba(245, 158, 11, 0.12) 34%, transparent 64%), radial-gradient(circle at 22% 46%, rgba(234, 88, 12, 0.22) 0%, transparent 56%), linear-gradient(180deg, rgba(7, 9, 13, 0.38) 0%, rgba(7, 9, 13, 0.26) 38%, rgba(7, 9, 13, 0.82) 100%)',
+                'radial-gradient(circle at 78% 18%, rgba(251, 191, 36, 0.34) 0%, rgba(245, 158, 11, 0.12) 34%, transparent 64%), radial-gradient(circle at 22% 46%, rgba(234, 88, 12, 0.22) 0%, transparent 56%), linear-gradient(180deg, rgba(7, 9, 13, 0.42) 0%, rgba(7, 9, 13, 0.32) 38%, rgba(7, 9, 13, 0.84) 100%)',
             }}
           />
         </div>
 
-        <header className="sticky top-0 z-30 px-4 pt-4 pb-2">
-          <div className="glass-card rounded-[24px] px-4 py-2 flex items-center justify-between gap-2">
+        {/* KOMPAKT ÜST BAR */}
+        <header className="sticky top-0 z-30 px-4 pt-3 pb-2">
+          <div className="glass-card rounded-[16px] px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'animate-pulse' : ''}`}
                 style={{
                   backgroundColor: 'var(--accent)',
-                  boxShadow: '0 0 12px var(--accent)',
+                  boxShadow: '0 0 10px var(--accent)',
                 }}
               />
               <span className="type-body font-extrabold tracking-tight text-primary">
@@ -614,9 +635,9 @@ const App: React.FC = () => {
                   type="button"
                   onClick={handleInstallPwa}
                   aria-label="Uygulamayı İndir"
-                  className="glass-cta h-10 px-4 rounded-full type-meta font-bold flex items-center gap-2"
+                  className="glass-cta h-8 px-3 rounded-full type-meta font-bold flex items-center gap-1"
                 >
-                  <Download size={14} />
+                  <Download size={12} />
                   <span>İndir</span>
                 </button>
               )}
@@ -626,10 +647,10 @@ const App: React.FC = () => {
                 onClick={() => handleStartAgent(selectedDate, true)}
                 disabled={isRunning}
                 aria-label="Bülteni Yenile"
-                className="glass-pill w-10 h-10 rounded-full flex items-center justify-center"
+                className="glass-pill w-8 h-8 rounded-full flex items-center justify-center"
               >
                 <RefreshCw
-                  size={16}
+                  size={14}
                   className={isRunning ? 'animate-spin text-accent' : 'text-primary'}
                 />
               </button>
@@ -638,15 +659,17 @@ const App: React.FC = () => {
                 type="button"
                 onClick={() => setShowSettings(true)}
                 aria-label="Ayarlar"
-                className="glass-pill w-10 h-10 rounded-full flex items-center justify-center"
+                className="glass-pill w-8 h-8 rounded-full flex items-center justify-center"
               >
-                <Settings size={16} className="text-primary" />
+                <Settings size={14} className="text-primary" />
               </button>
             </div>
           </div>
         </header>
 
-        <main className="relative z-10 flex-1 px-4 pt-4 pb-32 space-y-6">
+        {/* ANA İÇERİK */}
+        <main className="relative z-10 flex-1 px-4 pt-2 pb-28 space-y-4">
+          {/* Kompakt Tarih & Şehir Satırı */}
           <div className="space-y-2">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {dateOptions.map((opt) => {
@@ -656,7 +679,7 @@ const App: React.FC = () => {
                     key={opt.key}
                     type="button"
                     onClick={() => setSelectedDate(opt.key)}
-                    className={`shrink-0 h-10 px-4 rounded-full type-meta font-semibold ${
+                    className={`shrink-0 h-8 px-3 rounded-full type-meta font-semibold ${
                       isSelected ? 'glass-pill-active' : 'glass-pill'
                     }`}
                   >
@@ -677,33 +700,28 @@ const App: React.FC = () => {
           </div>
 
           {isRunning && liveRaces.length === 0 && (
-            <div className="glass-card rounded-[24px] p-6 space-y-2 text-center animate-enter">
-              <div className="type-title font-bold text-primary">
+            <div className="glass-card rounded-[16px] p-4 space-y-2 text-center">
+              <div className="type-body font-bold text-primary">
                 Canlı bülten hazırlanıyor
               </div>
               <p className="type-meta font-normal text-muted">
-                Resmi TJK verileri ve koşu oranları alınıyor.
+                Resmi TJK verileri alınıyor.
               </p>
             </div>
           )}
 
           {!isRunning && !errorInfo && liveRaces.length === 0 && (
-            <div className="glass-card rounded-[24px] p-6 space-y-4 text-center animate-enter">
-              <div className="type-title font-bold text-primary">
+            <div className="glass-card rounded-[16px] p-4 space-y-3 text-center">
+              <div className="type-body font-bold text-primary">
                 {isFutureSelected
                   ? 'Yarının programı henüz yayınlanmadı'
                   : 'Bu tarih için koşu verisi bulunamadı'}
               </div>
-              <p className="type-meta font-normal text-muted">
-                {isFutureSelected
-                  ? 'TJK resmi yarın bülteni akşam saatlerinde yayınlandığında burada otomatik görünür.'
-                  : 'Bugünün canlı bültenine dönebilir veya tekrar yenileyebilirsiniz.'}
-              </p>
               {isFutureSelected && (
                 <button
                   type="button"
                   onClick={() => setSelectedDate(todayKey)}
-                  className="glass-cta w-full h-12 rounded-[16px] type-body font-bold"
+                  className="glass-cta w-full h-10 rounded-[12px] type-meta font-bold"
                 >
                   Bugüne Dön
                 </button>
@@ -712,24 +730,25 @@ const App: React.FC = () => {
           )}
 
           {errorInfo && (
-            <div className="glass-card rounded-[24px] p-6 space-y-4">
+            <div className="glass-card rounded-[16px] p-4 space-y-3">
               <div className="flex items-center gap-2 text-accent">
-                <AlertTriangle size={20} />
+                <AlertTriangle size={16} />
                 <span className="type-body font-bold">{errorInfo.title}</span>
               </div>
-              <p className="type-meta font-normal text-muted">{errorInfo.message}</p>
+              <p className="type-meta text-muted">{errorInfo.message}</p>
               <button
                 type="button"
                 onClick={() => handleStartAgent(selectedDate, true)}
-                className="glass-cta w-full h-12 rounded-[16px] type-body font-bold"
+                className="glass-cta w-full h-10 rounded-[12px] type-meta font-bold"
               >
                 Tekrar Dene
               </button>
             </div>
           )}
 
+          {/* SEKME 1: TAHMİN (Tek ekranda Kompakt Kupon + Kompakt Koşu Satırları) */}
           {activeTab === 'TAHMIN' && liveRaces.length > 0 && (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {couponOptions.length > 0 && (
                 <CouponCard
                   city={couponCity}
@@ -739,7 +758,10 @@ const App: React.FC = () => {
                 />
               )}
 
-              <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="type-meta font-semibold uppercase tracking-wider text-muted px-1">
+                  Tek Tek Koşular (Detay için dokun)
+                </div>
                 {cityRaces.map((race, idx) => (
                   <RaceGroup
                     key={`${race.city}-${race.race_no}`}
@@ -751,62 +773,102 @@ const App: React.FC = () => {
             </div>
           )}
 
+          {/* SEKME 2: SONUÇLAR (Hangi Kupon Tuttu + Koşu Sonuçları) */}
           {activeTab === 'SONUCLAR' && liveRaces.length > 0 && (
-            <div className="space-y-6">
-              <section className="glass-card-elevated rounded-[24px] p-6 space-y-6 animate-enter">
-                <div className="space-y-2">
-                  <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                    İlk 3 İsabet Başarısı
+            <div className="space-y-4">
+              {/* Kompakt Günlük Başarı Şeridi */}
+              <section className="glass-card-elevated rounded-[16px] p-4 flex items-center justify-between gap-4">
+                <div>
+                  <div className="type-meta font-semibold text-accent uppercase">
+                    İlk 3 İsabet
                   </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span className="type-hero font-extrabold font-mono text-primary">
-                      {accuracyStats.top3Pct !== null
-                        ? `%${accuracyStats.top3Pct}`
-                        : `${accuracyStats.finishedCount}/${accuracyStats.totalRaces}`}
-                    </span>
-                    <span className="type-meta font-medium text-muted">
-                      {accuracyStats.finishedCount} / {accuracyStats.totalRaces} koşu bitti
-                    </span>
+                  <div className="type-title font-extrabold font-mono text-primary">
+                    {accuracyStats.top3Pct !== null
+                      ? `%${accuracyStats.top3Pct}`
+                      : '—'}
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div
-                    className="p-4 rounded-[16px] space-y-2"
-                    style={{
-                      background: 'var(--glass-inset)',
-                      border: '1px solid var(--glass-border)',
-                    }}
-                  >
-                    <div className="type-meta font-medium text-muted">1. Tutan</div>
-                    <div className="type-title font-mono font-extrabold text-accent">
-                      {accuracyStats.hitPct !== null ? `%${accuracyStats.hitPct}` : '—'}
-                    </div>
-                    <div className="type-meta font-normal text-subtle">
-                      {accuracyStats.hitCount} yarış
-                    </div>
+                <div className="text-center">
+                  <div className="type-meta font-medium text-muted">1. Tutan</div>
+                  <div className="type-body font-mono font-bold text-accent">
+                    {accuracyStats.hitPct !== null
+                      ? `%${accuracyStats.hitPct} (${accuracyStats.hitCount})`
+                      : '—'}
                   </div>
-
-                  <div
-                    className="p-4 rounded-[16px] space-y-2"
-                    style={{
-                      background: 'var(--glass-inset)',
-                      border: '1px solid var(--glass-border)',
-                    }}
-                  >
-                    <div className="type-meta font-medium text-muted">İlk 3&apos;te</div>
-                    <div className="type-title font-mono font-extrabold text-primary">
-                      {accuracyStats.top3Count}
-                    </div>
-                    <div className="type-meta font-normal text-subtle">
-                      plase isabet
-                    </div>
+                </div>
+                <div className="text-right">
+                  <div className="type-meta font-medium text-muted">Biten</div>
+                  <div className="type-body font-mono font-bold text-primary">
+                    {accuracyStats.finishedCount}/{accuracyStats.totalRaces}
                   </div>
                 </div>
               </section>
 
+              {/* Hangi Kupon Tuttu? — Şehir Bazlı Kompakt Kupon Karnesi */}
+              <section className="glass-card rounded-[16px] p-4 space-y-3">
+                <div className="type-meta font-semibold uppercase tracking-wider text-accent">
+                  Hangi Kupon Tuttu? (Dokunup İncele)
+                </div>
+                <div className="space-y-2">
+                  {allCityCoupons.map(({ city, options }) => (
+                    <div
+                      key={city}
+                      className="p-3 rounded-[12px] space-y-2"
+                      style={{
+                        background: 'var(--glass-inset)',
+                        border: '1px solid var(--glass-border)',
+                      }}
+                    >
+                      <div className="type-body font-bold text-primary">{city}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {options.map((opt) => {
+                          const color =
+                            opt.verdict === 'WON'
+                              ? '#34D399'
+                              : opt.verdict === 'LOST'
+                                ? '#F87171'
+                                : opt.verdict === 'ALIVE'
+                                  ? '#FBBF24'
+                                  : 'var(--app-text-muted)';
+                          const text =
+                            opt.verdict === 'WON'
+                              ? `${opt.shortLabel}: TUTTU`
+                              : opt.verdict === 'LOST'
+                                ? `${opt.shortLabel}: Yattı (${opt.hitLegs}/${opt.finishedLegs})`
+                                : opt.verdict === 'ALIVE'
+                                  ? `${opt.shortLabel}: ${opt.hitLegs}/${opt.legs.length} Devam`
+                                  : `${opt.shortLabel}: Açık`;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedCity(city);
+                                setSelectedCouponId(opt.id);
+                                setActiveTab('TAHMIN');
+                              }}
+                              className="px-2 py-1 rounded-[8px] type-meta font-semibold"
+                              style={{
+                                color,
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                border: `1px solid ${color}`,
+                              }}
+                            >
+                              {text}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
               {finishedRaces.length > 0 ? (
-                <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="type-meta font-semibold uppercase tracking-wider text-muted px-1">
+                    Biten Koşular
+                  </div>
                   {finishedRaces.map((race, idx) => (
                     <RaceGroup
                       key={`${race.city}-${race.race_no}`}
@@ -816,82 +878,50 @@ const App: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="glass-card rounded-[24px] p-6 text-center space-y-2">
-                  <div className="type-body font-bold text-primary">
-                    Henüz sonuçlanan koşu yok
-                  </div>
-                  <p className="type-meta font-normal text-muted">
-                    Yarışlar bittikçe tutma oranları 60 saniyede bir otomatik güncellenir.
+                <div className="glass-card rounded-[16px] p-4 text-center">
+                  <p className="type-meta text-muted">
+                    Henüz sonuçlanan koşu yok. Yarışlar bittikçe 60 sn&apos;de bir güncellenir.
                   </p>
                 </div>
               )}
             </div>
           )}
 
+          {/* SEKME 3: TAKVİM */}
           {activeTab === 'TAKVIM' && liveRaces.length > 0 && (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {isTodaySelected && (scheduleSummary.activeRace || scheduleSummary.nextRace) && (
-                <section className="glass-card-elevated rounded-[24px] p-6 space-y-4 animate-enter">
+                <section className="glass-card-elevated rounded-[16px] p-4 space-y-2">
                   {scheduleSummary.activeRace ? (
-                    <div className="space-y-2">
-                      <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                        {(() => {
-                          const mins = parseTimeToMinutes(scheduleSummary.activeRace.time);
-                          return mins !== null && nowTrMins - mins > 12
-                            ? 'Sonuç Bekleniyor'
-                            : 'Şu An Koşuyor';
-                        })()}
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="type-meta font-semibold uppercase text-accent">
+                          Şu An Koşuyor
+                        </div>
+                        <div className="type-body font-bold text-primary">
+                          {scheduleSummary.activeRace.city} · {scheduleSummary.activeRace.race_no}. Koşu
+                        </div>
                       </div>
-                      <div className="type-hero font-extrabold font-mono text-primary">
+                      <span className="type-title font-mono font-extrabold text-accent">
                         {scheduleSummary.activeRace.time}
-                      </div>
-                      <div className="type-title font-bold text-primary">
-                        {scheduleSummary.activeRace.city} · {scheduleSummary.activeRace.race_no}. Koşu
-                      </div>
+                      </span>
                     </div>
-                  ) : (
-                    scheduleSummary.nextRace && (
-                      <div className="space-y-2">
-                        <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                          Sıradaki Koşu ·{' '}
-                          {(() => {
-                            const mins = parseTimeToMinutes(scheduleSummary.nextRace.time);
-                            return mins !== null
-                              ? formatCountdown(mins - nowTrMins)
-                              : 'Yaklaşıyor';
-                          })()}
-                        </div>
-                        <div className="type-hero font-extrabold font-mono text-primary">
-                          {scheduleSummary.nextRace.time}
-                        </div>
-                        <div className="type-title font-bold text-primary">
-                          {scheduleSummary.nextRace.city} · {scheduleSummary.nextRace.race_no}. Koşu
-                        </div>
-                      </div>
-                    )
-                  )}
-
-                  {scheduleSummary.activeRace && scheduleSummary.nextRace && (
-                    <div
-                      className="p-4 rounded-[16px] flex items-center justify-between gap-4"
-                      style={{
-                        background: 'var(--glass-inset)',
-                        border: '1px solid var(--glass-border)',
-                      }}
-                    >
-                      <div className="min-w-0">
-                        <div className="type-meta font-semibold text-muted uppercase">
+                  ) : null}
+                  {scheduleSummary.nextRace && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="type-meta font-semibold uppercase text-accent">
                           Sıradaki Koşu
                         </div>
-                        <div className="type-body font-bold text-primary truncate">
+                        <div className="type-body font-bold text-primary">
                           {scheduleSummary.nextRace.city} · {scheduleSummary.nextRace.race_no}. Koşu
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="type-body font-mono font-extrabold text-accent">
+                      <div className="text-right">
+                        <div className="type-title font-mono font-extrabold text-primary">
                           {scheduleSummary.nextRace.time}
                         </div>
-                        <div className="type-meta font-medium text-muted">
+                        <div className="type-meta font-semibold text-accent">
                           {(() => {
                             const mins = parseTimeToMinutes(scheduleSummary.nextRace.time);
                             return mins !== null ? formatCountdown(mins - nowTrMins) : '';
@@ -903,47 +933,30 @@ const App: React.FC = () => {
                 </section>
               )}
 
-              {isTodaySelected &&
-                !scheduleSummary.activeRace &&
-                !scheduleSummary.nextRace && (
-                  <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
-                    <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                      Bugünün Takvimi Tamamlandı
-                    </div>
-                    <div className="type-hero font-extrabold font-mono text-primary">
-                      {accuracyStats.finishedCount}/{accuracyStats.totalRaces}
-                    </div>
-                    <div className="type-body font-medium text-muted">
-                      Tüm koşular sonuçlandı.
-                    </div>
-                  </section>
-                )}
-
               {isFutureSelected && chronologicalRaces[0] && (
-                <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
-                  <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                    Yarının İlk Koşusu
+                <section className="glass-card-elevated rounded-[16px] p-4 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="type-meta font-semibold uppercase text-accent">
+                      Yarının İlk Koşusu
+                    </div>
+                    <div className="type-body font-bold text-primary">
+                      {chronologicalRaces[0].city} · {chronologicalRaces[0].race_no}. Koşu
+                    </div>
                   </div>
-                  <div className="type-hero font-extrabold font-mono text-primary">
+                  <span className="type-title font-mono font-extrabold text-primary">
                     {chronologicalRaces[0].time}
-                  </div>
-                  <div className="type-title font-bold text-primary">
-                    {chronologicalRaces[0].city} · {chronologicalRaces[0].race_no}. Koşu
-                  </div>
+                  </span>
                 </section>
               )}
 
               {isPastSelected && (
-                <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
-                  <div className="type-meta font-semibold uppercase tracking-widest text-accent">
+                <section className="glass-card-elevated rounded-[16px] p-4 flex items-center justify-between gap-2">
+                  <div className="type-body font-bold text-primary">
                     Geçmiş Gün Takvimi
                   </div>
-                  <div className="type-hero font-extrabold font-mono text-primary">
-                    {accuracyStats.finishedCount}/{accuracyStats.totalRaces}
-                  </div>
-                  <div className="type-body font-medium text-muted">
-                    Sonuçlanan koşular listeleniyor.
-                  </div>
+                  <span className="type-body font-mono font-extrabold text-accent">
+                    {accuracyStats.finishedCount}/{accuracyStats.totalRaces} Bitti
+                  </span>
                 </section>
               )}
 
@@ -961,9 +974,9 @@ const App: React.FC = () => {
                         setSelectedCity(race.city);
                         setActiveTab('TAHMIN');
                       }}
-                      className="glass-card w-full text-left p-4 rounded-[16px] flex items-center justify-between gap-4"
+                      className="glass-card w-full text-left px-4 py-3 rounded-[12px] flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-4 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <span className="type-body font-mono font-bold text-accent shrink-0">
                           {race.time}
                         </span>
@@ -972,7 +985,7 @@ const App: React.FC = () => {
                             {race.city} · {race.race_no}. Koşu
                           </div>
                           {top && (
-                            <div className="type-meta font-normal text-muted truncate">
+                            <div className="type-meta text-muted truncate">
                               #{top.horse_no} {top.horse_name}
                             </div>
                           )}
@@ -992,39 +1005,18 @@ const App: React.FC = () => {
             </div>
           )}
 
+          {/* SEKME 4: ATLAR */}
           {activeTab === 'ATLAR' && liveRaces.length > 0 && (
-            <div className="space-y-6">
-              {allHorses[0] && (
-                <section className="glass-card-elevated rounded-[24px] p-6 space-y-2 animate-enter">
-                  <div className="type-meta font-semibold uppercase tracking-widest text-accent">
-                    Günün En Yüksek Oranlı Safkanı
-                  </div>
-                  <div className="flex items-baseline gap-4">
-                    <span className="type-hero font-extrabold font-mono text-primary">
-                      #{allHorses[0].runner.horse_no}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="type-title font-bold text-primary truncate">
-                        {allHorses[0].runner.horse_name}
-                      </div>
-                      <div className="type-meta font-medium text-muted">
-                        {allHorses[0].city} · {allHorses[0].race_no}. Koşu · %
-                        {Math.round(allHorses[0].runner.confidence)}
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              )}
-
+            <div className="space-y-4">
               <div className="space-y-2">
-                <div className="glass-card rounded-[16px] px-4 h-12 flex items-center gap-2">
-                  <Search size={16} className="text-muted shrink-0" />
+                <div className="glass-card rounded-[12px] px-3 h-10 flex items-center gap-2">
+                  <Search size={14} className="text-muted shrink-0" />
                   <input
                     type="text"
                     value={horseQuery}
                     onChange={(e) => setHorseQuery(e.target.value)}
                     placeholder="At adı veya numara ara"
-                    className="w-full bg-transparent outline-none type-body text-primary placeholder:opacity-50"
+                    className="w-full bg-transparent outline-none type-meta text-primary placeholder:opacity-50"
                   />
                 </div>
 
@@ -1034,7 +1026,7 @@ const App: React.FC = () => {
                       key={f}
                       type="button"
                       onClick={() => setHorseFilter(f)}
-                      className={`flex-1 h-10 rounded-full type-meta font-semibold ${
+                      className={`flex-1 h-8 rounded-full type-meta font-semibold ${
                         horseFilter === f ? 'glass-pill-active' : 'glass-pill'
                       }`}
                     >
@@ -1050,29 +1042,24 @@ const App: React.FC = () => {
                   return (
                     <div
                       key={`${item.city}-${item.race_no}-${item.runner.horse_no}-${i}`}
-                      className="glass-card rounded-[16px] p-4 space-y-2"
+                      className="glass-card rounded-[12px] px-4 py-3 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-4 min-w-0">
-                          <span className="type-title font-mono font-extrabold text-accent shrink-0">
-                            {item.runner.horse_no}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="type-body font-bold text-primary truncate">
-                              {item.runner.horse_name}
-                            </div>
-                            <div className="type-meta font-medium text-muted">
-                              {item.city} · {item.race_no}. Koşu · {item.time}
-                            </div>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="type-body font-mono font-extrabold text-accent w-6 text-center shrink-0">
+                          {item.runner.horse_no}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="type-body font-bold text-primary truncate">
+                            {item.runner.horse_name}
+                          </div>
+                          <div className="type-meta text-muted truncate">
+                            {item.city} {item.race_no}.K · {simplifyReason(item.runner.reason)}
                           </div>
                         </div>
-                        <span className="type-body font-mono font-extrabold text-primary shrink-0">
-                          %{strength.pct}
-                        </span>
                       </div>
-                      <p className="type-meta font-normal text-muted">
-                        {simplifyReason(item.runner.reason)}
-                      </p>
+                      <span className="type-meta font-mono font-extrabold text-primary shrink-0">
+                        %{strength.pct}
+                      </span>
                     </div>
                   );
                 })}
@@ -1081,9 +1068,10 @@ const App: React.FC = () => {
           )}
         </main>
 
+        {/* KOMPAKT ALT MENÜ */}
         <nav
           aria-label="Ana Menü"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-dock rounded-[24px] p-2 grid grid-cols-4 gap-2"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[408px] z-40 glass-dock rounded-[16px] p-1 grid grid-cols-4 gap-1"
         >
           {(
             [
@@ -1100,11 +1088,11 @@ const App: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`h-14 rounded-[16px] flex flex-col items-center justify-center gap-2 transition-all ${
+                className={`h-12 rounded-[12px] flex flex-col items-center justify-center gap-1 transition-all ${
                   active ? 'glass-pill-active' : 'text-muted'
                 }`}
               >
-                <Icon size={18} />
+                <Icon size={16} />
                 <span className="type-meta font-semibold">{tab.label}</span>
               </button>
             );
